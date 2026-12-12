@@ -1,0 +1,15 @@
+version: 1
+applications:
+  - appRoot: frontend
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - echo ok
+        build:
+          commands:
+            - echo ok
+      artifacts:
+        baseDirectory: .
+        files:
+          - '**/*'
