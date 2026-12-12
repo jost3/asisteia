@@ -1,0 +1,266 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  AsisteIA — Sistema de asistencia escolar con QR, alertas de ausentismo y Amazon Bedrock.
+
+# ------------------------------------------------------------
+# Parámetros: valores que puedes cambiar al desplegar con SAM
+# sin modificar el template.
+# ------------------------------------------------------------
+Parameters:
+  StageName:
+    Type: String
+    Default: prod
+    Description: Nombre del stage del API Gateway (aparece en la URL).
+
+# ------------------------------------------------------------
+# Globals: configuración que se aplica a TODAS las funciones
+# Lambda del template, para no repetirla en cada una.
+# ------------------------------------------------------------
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures:
+      - x86_64
+    Timeout: 10               # segundos; cerrar-asistencia sobreescribe esto a 29
+    MemorySize: 128           # MB; suficiente para estas funciones simples
+    Environment:
+      Variables:
+        ALUMNOS_TABLE: !Ref AlumnosTable          # nombre real de la tabla, resuelto por SAM
+        ASISTENCIAS_TABLE: !Ref AsistenciasTable
+        ALERTAS_TABLE: !Ref AlertasTable
+        BEDROCK_MODEL_ID: "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+        AUSENCIAS_UMBRAL: "3"
+        TZ: "America/Lima"    # zona horaria para datetime.now() en el código Python
+
+# ------------------------------------------------------------
+# Resources: todos los recursos AWS que SAM va a crear.
+# ------------------------------------------------------------
+Resources:
+
+  # ----------------------------------------------------------
+  # HTTP API Gateway
+  # ----------------------------------------------------------
+  # HttpApi es el tipo moderno de API Gateway (antes era REST API).
+  # Es más barato, más rápido y suficiente para este proyecto.
+  # CorsConfiguration permite que el frontend en Amplify
+  # pueda llamar a este API desde otro dominio (distinto origen).
+  # ----------------------------------------------------------
+  AsisteIAApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref StageName
+      Description: "API HTTP de AsisteIA con throttling y CORS"
+
+      # Throttling: limita cuántas peticiones acepta el API
+      # para proteger la demo pública de abuso.
+      #   RateLimit:  máximo de peticiones por segundo (estado estable)
+      #   BurstLimit: pico máximo momentáneo de peticiones simultáneas
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
+
+      # CORS: le dice al navegador que está permitido llamar
+      # a este API desde cualquier origen (el dominio de Amplify).
+      # En producción real reemplazarías * con tu dominio exacto.
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowHeaders:
+          - "Content-Type"
+          - "Authorization"
+        AllowMethods:
+          - "GET"
+          - "POST"
+          - "OPTIONS"
+
+  # ----------------------------------------------------------
+  # Función Lambda: GET /alumnos
+  # ----------------------------------------------------------
+  # Lee todos los alumnos de DynamoDB y los devuelve en JSON.
+  # El frontend usa esta lista para mostrar los QR.
+  # ----------------------------------------------------------
+  AlumnosFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: asisteia-alumnos
+      CodeUri: alumnos/          # carpeta donde vive app.py
+      Handler: app.lambda_handler
+      Description: "Devuelve la lista de alumnos con alumno_id, nombre y curso."
+      Policies:
+        - DynamoDBReadPolicy:    # política gestionada por SAM: solo lectura
+            TableName: !Ref AlumnosTable
+      Events:
+        GetAlumnos:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AsisteIAApi
+            Path: /alumnos
+            Method: GET
+
+  # ----------------------------------------------------------
+  # Función Lambda: POST /asistencia  [COMENTADA — pendiente de despliegue]
+  # ----------------------------------------------------------
+  # AsistenciaFunction:
+  #   Type: AWS::Serverless::Function
+  #   Properties:
+  #     FunctionName: asisteia-asistencia
+  #     CodeUri: asistencia/
+  #     Handler: app.lambda_handler
+  #     Description: "Registra a un alumno como presente al escanear su QR."
+  #     Policies:
+  #       - DynamoDBCrudPolicy:
+  #           TableName: !Ref AsistenciasTable
+  #     Events:
+  #       PostAsistencia:
+  #         Type: HttpApi
+  #         Properties:
+  #           ApiId: !Ref AsisteIAApi
+  #           Path: /asistencia
+  #           Method: POST
+
+  # ----------------------------------------------------------
+  # Función Lambda: POST /cerrar-asistencia  [COMENTADA — pendiente de despliegue]
+  # ----------------------------------------------------------
+  # CerrarAsistenciaFunction:
+  #   Type: AWS::Serverless::Function
+  #   Properties:
+  #     FunctionName: asisteia-cerrar-asistencia
+  #     CodeUri: cerrar_asistencia/
+  #     Handler: app.lambda_handler
+  #     Description: "Cierra la jornada: marca ausentes y genera alertas con Bedrock."
+  #     Timeout: 29
+  #     Policies:
+  #       - DynamoDBCrudPolicy:
+  #           TableName: !Ref AlumnosTable
+  #       - DynamoDBCrudPolicy:
+  #           TableName: !Ref AsistenciasTable
+  #       - DynamoDBCrudPolicy:
+  #           TableName: !Ref AlertasTable
+  #       - Statement:
+  #           Effect: Allow
+  #           Action:
+  #             - bedrock:InvokeModel
+  #           Resource:
+  #             - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0"
+  #             - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
+  #             - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
+  #     Events:
+  #       PostCerrarAsistencia:
+  #         Type: HttpApi
+  #         Properties:
+  #           ApiId: !Ref AsisteIAApi
+  #           Path: /cerrar-asistencia
+  #           Method: POST
+
+  # ----------------------------------------------------------
+  # Función Lambda: GET /alertas  [COMENTADA — pendiente de despliegue]
+  # ----------------------------------------------------------
+  # AlertasFunction:
+  #   Type: AWS::Serverless::Function
+  #   Properties:
+  #     FunctionName: asisteia-alertas
+  #     CodeUri: alertas/
+  #     Handler: app.lambda_handler
+  #     Description: "Lista alertas y resumen de ausentismo por curso."
+  #     Policies:
+  #       - DynamoDBReadPolicy:
+  #           TableName: !Ref AlertasTable
+  #       - DynamoDBReadPolicy:
+  #           TableName: !Ref AlumnosTable
+  #       - DynamoDBReadPolicy:
+  #           TableName: !Ref AsistenciasTable
+  #     Events:
+  #       GetAlertas:
+  #         Type: HttpApi
+  #         Properties:
+  #           ApiId: !Ref AsisteIAApi
+  #           Path: /alertas
+  #           Method: GET
+
+  # ----------------------------------------------------------
+  # Tablas DynamoDB
+  # ----------------------------------------------------------
+  # BillingMode: PAY_PER_REQUEST significa que no pagas por
+  # capacidad reservada, solo por las lecturas/escrituras reales.
+  # Ideal para demos y proyectos con tráfico variable.
+  # ----------------------------------------------------------
+
+  # Tabla Alumnos
+  # PK: alumno_id (String) — ej: "A001"
+  AlumnosTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Alumnos
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: alumno_id
+          AttributeType: S       # S = String
+      KeySchema:
+        - AttributeName: alumno_id
+          KeyType: HASH          # HASH = clave de partición (clave primaria simple)
+
+  # Tabla Asistencias
+  # PK compuesta: alumno_id (partición) + fecha (ordenamiento)
+  # Esto permite consultar todas las asistencias de un alumno
+  # ordenadas por fecha con una sola operación Query.
+  AsistenciasTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Asistencias
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: alumno_id
+          AttributeType: S
+        - AttributeName: fecha
+          AttributeType: S       # formato ISO: "2025-07-14"
+      KeySchema:
+        - AttributeName: alumno_id
+          KeyType: HASH
+        - AttributeName: fecha
+          KeyType: RANGE         # RANGE = clave de ordenamiento (sort key)
+
+  # Tabla Alertas
+  # PK compuesta: alumno_id + fecha_alerta
+  # La combinación alumno_id + fecha_alerta es única,
+  # lo que permite usar ConditionExpression para evitar duplicados.
+  AlertasTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Alertas
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: alumno_id
+          AttributeType: S
+        - AttributeName: fecha_alerta
+          AttributeType: S
+      KeySchema:
+        - AttributeName: alumno_id
+          KeyType: HASH
+        - AttributeName: fecha_alerta
+          KeyType: RANGE
+
+# ------------------------------------------------------------
+# Outputs: valores que SAM imprime al terminar el despliegue.
+# Copia la ApiUrl y pégala en frontend/app.js.
+# ------------------------------------------------------------
+Outputs:
+  ApiUrl:
+    Description: "URL base del API Gateway. Pégala en frontend/app.js como API_URL."
+    Value: !Sub "https://${AsisteIAApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"
+
+  AlumnosFunctionArn:
+    Description: "ARN de la función Lambda de alumnos."
+    Value: !GetAtt AlumnosFunction.Arn
+
+  # AsistenciaFunctionArn:    [COMENTADO — pendiente de despliegue]
+  #   Description: "ARN de la función Lambda de asistencia."
+  #   Value: !GetAtt AsistenciaFunction.Arn
+
+  # CerrarAsistenciaFunctionArn:    [COMENTADO — pendiente de despliegue]
+  #   Description: "ARN de la función Lambda de cerrar-asistencia."
+  #   Value: !GetAtt CerrarAsistenciaFunction.Arn
+
+  # AlertasFunctionArn:    [COMENTADO — pendiente de despliegue]
+  #   Description: "ARN de la función Lambda de alertas."
+  #   Value: !GetAtt AlertasFunction.Arn

@@ -1,0 +1,273 @@
+# AsisteIA — Sistema de Asistencia Escolar con QR y Alertas de Ausentismo
+
+Demo pública con AWS Lambda, API Gateway (HTTP API), DynamoDB, Amazon Bedrock y AWS Amplify.
+
+---
+
+## Arquitectura
+
+```
+[AWS Amplify Hosting — Frontend HTML+JS]
+        │
+        │  HTTPS (fetch)
+        ▼
+[API Gateway HTTP API]  ← throttling: 10 req/s, burst 20
+        │
+        ├── GET  /alumnos
+        ├── POST /asistencia
+        ├── POST /cerrar-asistencia
+        └── GET  /alertas
+                │
+                ▼
+         [DynamoDB]  ←→  [Amazon Bedrock — Claude Haiku 4.5]
+```
+
+---
+
+## Prerrequisitos
+
+Instala estas herramientas antes de continuar.
+
+| Herramienta | Versión mínima | Para qué se usa |
+|---|---|---|
+| [Python](https://www.python.org/downloads/) | 3.12 | código de las funciones Lambda |
+| [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2.html) | 2.x | autenticarte con tu cuenta AWS desde la terminal |
+| [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html) | 1.100+ | construir y desplegar el backend |
+
+---
+
+## Crear un usuario IAM
+
+Nunca uses las credenciales del usuario root de tu cuenta AWS (el email con el que te registraste).
+Crea un usuario IAM específico para este proyecto:
+
+1. En la consola AWS, busca el servicio **IAM**.
+2. Ve a **Users → Create user**.
+3. Nombre: `asisteia-dev`. Marca **Provide user access to the AWS Management Console** solo si quieres que ese usuario pueda entrar a la consola; para la terminal no es necesario.
+4. En permisos, elige **Attach policies directly** y agrega:
+   - `AWSLambda_FullAccess`
+   - `AmazonDynamoDBFullAccess`
+   - `AmazonAPIGatewayAdministrator`
+   - `AWSCloudFormationFullAccess`
+   - `IAMFullAccess`
+   - `AmazonBedrockFullAccess`
+   - `AmazonS3FullAccess` (SAM necesita S3 para subir el código empaquetado)
+5. Termina de crear el usuario. Luego ve a **Security credentials → Create access key**.
+6. Elige **Command Line Interface (CLI)** y descarga el archivo `.csv` con las credenciales.
+
+Guarda ese archivo en un lugar seguro. No lo subas a GitHub.
+
+---
+
+## Configuración inicial de AWS CLI
+
+Con las credenciales del usuario IAM que acabas de crear, ejecuta:
+
+```bash
+aws configure
+```
+
+Ingresa los valores cuando te los pida:
+
+```
+AWS Access Key ID:     (el de tu archivo .csv)
+AWS Secret Access Key: (el de tu archivo .csv)
+Default region name:   us-east-1
+Default output format: json
+```
+
+Verifica que funcione con:
+
+```bash
+aws sts get-caller-identity
+```
+
+Debes ver el `UserId` y el `Account` de tu usuario IAM, no del root.
+
+---
+
+## Habilitar Amazon Bedrock
+
+El modelo Claude Haiku 4.5 puede requerir aprobación de Anthropic antes de usarse.
+
+1. En la consola AWS, busca **Amazon Bedrock**.
+2. En el menú izquierdo, ve a **Playgrounds → Chat**.
+3. Haz clic en **Select model**, busca **Claude Haiku 4.5** y selecciónalo.
+4. Si aparece un aviso de acceso restringido con un enlace a un formulario de Anthropic,
+   complétalo (nombre, empresa, caso de uso). La aprobación suele llegar en minutos.
+5. Cuando puedas enviar un mensaje en el playground sin errores, el modelo está habilitado.
+
+> Sin este paso, `cerrar-asistencia` lanzará un error de acceso al intentar generar alertas.
+
+---
+
+## Despliegue del backend
+
+### 1. Construir
+
+Desde la carpeta `backend/`:
+
+```bash
+cd backend
+sam build --use-container=false
+```
+
+SAM lee `template.yaml`, descarga las dependencias de cada función Lambda y empaqueta todo.
+Genera una carpeta `.aws-sam/` automáticamente — no la edites ni la subas a GitHub.
+
+### 2. Desplegar por primera vez
+
+```bash
+sam deploy --guided
+```
+
+SAM te hará varias preguntas. Usa estos valores:
+
+| Pregunta | Respuesta |
+|---|---|
+| Stack Name | `asisteia` |
+| AWS Region | `us-east-1` |
+| Confirm changes before deploy | `y` |
+| Allow SAM CLI IAM role creation | `y` |
+| Disable rollback | `n` |
+| AlumnosFunction has no authentication — is this okay? | `y` |
+| AsistenciaFunction has no authentication — is this okay? | `y` |
+| CerrarAsistenciaFunction has no authentication — is this okay? | `y` |
+| AlertasFunction has no authentication — is this okay? | `y` |
+| Save arguments to configuration file | `y` |
+
+SAM pregunta por la autenticación porque el API es público. Para esta demo es intencional:
+responde `y` en cada caso.
+
+Al terminar, SAM imprime los outputs en pantalla. Copia el valor de `ApiUrl`; lo necesitarás
+en el siguiente paso. Tiene este formato:
+
+```
+https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com
+```
+
+### 3. Despliegues siguientes
+
+```bash
+sam deploy
+```
+
+SAM usa la configuración guardada en `samconfig.toml` (se crea automáticamente tras el primer deploy).
+
+---
+
+## Cargar datos ficticios
+
+Con el backend desplegado, carga los datos de demo:
+
+```bash
+cd datos_ficticios
+pip install boto3
+python seed.py
+```
+
+El script crea 10 alumnos en 2 cursos (`3°A` y `4°B`) y registra asistencias de los últimos
+10 días hábiles con este escenario:
+
+- 3 alumnos con 3 o más ausencias consecutivas → alertas ya generadas (visibles al abrir la demo).
+- 1 alumno con exactamente 2 ausencias consecutivas → sin alerta aún; se genera en vivo al
+  ejecutar **Cerrar asistencia** durante la demo, lo que muestra Bedrock funcionando en tiempo real.
+- El resto con asistencia perfecta o ausencias aisladas.
+
+---
+
+## Despliegue del frontend en AWS Amplify Hosting
+
+El frontend se publica directamente desde la consola de AWS, sin instalar herramientas adicionales.
+
+### 1. Configurar la URL del API
+
+Abre `frontend/app.js` y reemplaza la URL de ejemplo con el valor de `ApiUrl` que copiaste
+del output de SAM:
+
+```js
+const API_URL = 'https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com';
+```
+
+Guarda el archivo y haz commit + push a tu repositorio de GitHub.
+
+### 2. Conectar Amplify a GitHub
+
+1. En la consola AWS, busca **AWS Amplify**.
+2. Haz clic en **Create new app**.
+3. Elige **GitHub** como origen y autoriza el acceso a tu repositorio.
+4. Selecciona el repositorio `asistente_ia` y la rama `main`.
+5. En **App settings**, cambia el directorio raíz a `frontend/`.
+6. Haz clic en **Save and deploy**.
+
+Amplify construye y publica el frontend automáticamente. Al terminar entrega una URL pública
+del tipo `https://main.xxxxxxxxxx.amplifyapp.com`. Cada vez que hagas push a `main`,
+Amplify redespliega el frontend solo.
+
+---
+
+## Uso de la demo
+
+1. Abre la URL de Amplify en el navegador.
+2. `index.html` muestra la lista de alumnos con sus códigos QR.
+3. Para registrar presencia, escanea el QR con la cámara de tu celular **o**, si estás
+   en la demo desde el navegador, haz clic directamente sobre el QR (esto es un atajo
+   solo para demostración; en un aula real se usaría siempre la cámara).
+4. Cuando termines de registrar, haz clic en **Cerrar asistencia** → marca ausentes y
+   genera alertas con IA para quienes superan el umbral de ausencias.
+5. Abre `alertas.html` → verás las alertas con el mensaje redactado por Bedrock y el
+   resumen de ausentismo por curso.
+
+---
+
+## Variables de entorno
+
+Configuradas en `template.yaml`. Puedes cambiarlas sin tocar el código Python:
+
+| Variable | Valor por defecto |
+|---|---|
+| `ALUMNOS_TABLE` | `Alumnos` |
+| `ASISTENCIAS_TABLE` | `Asistencias` |
+| `ALERTAS_TABLE` | `Alertas` |
+| `BEDROCK_MODEL_ID` | `global.anthropic.claude-haiku-4-5-20251001-v1:0` |
+| `AUSENCIAS_UMBRAL` | `3` |
+| `TZ` | `America/Lima` |
+
+---
+
+## Estructura del proyecto
+
+```
+asistente_ia/
+├── frontend/
+│   ├── index.html          # panel de asistencia + escaneo QR
+│   ├── alertas.html        # alertas + resumen por curso
+│   └── app.js              # lógica JS compartida
+├── backend/
+│   ├── template.yaml       # infraestructura SAM completa
+│   ├── alumnos/
+│   │   └── app.py
+│   ├── asistencia/
+│   │   └── app.py
+│   ├── cerrar_asistencia/
+│   │   └── app.py
+│   └── alertas/
+│       └── app.py
+├── datos_ficticios/
+│   └── seed.py
+└── README.md
+```
+
+---
+
+## Eliminar todos los recursos de AWS
+
+Cuando ya no necesites la demo, borra todo para evitar costos:
+
+```bash
+cd backend
+sam delete
+```
+
+SAM elimina el stack completo: Lambdas, API Gateway, tablas DynamoDB y roles IAM.
+Para el frontend, ve a la consola de Amplify, abre tu app y elige **Actions → Delete app**.
