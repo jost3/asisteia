@@ -125,63 +125,81 @@ Resources:
             Method: POST
 
   # ----------------------------------------------------------
-  # Función Lambda: POST /cerrar-asistencia  [COMENTADA — pendiente de despliegue]
+  # Función Lambda: POST /cerrar-asistencia
   # ----------------------------------------------------------
-  # CerrarAsistenciaFunction:
-  #   Type: AWS::Serverless::Function
-  #   Properties:
-  #     FunctionName: asisteia-cerrar-asistencia
-  #     CodeUri: cerrar_asistencia/
-  #     Handler: app.lambda_handler
-  #     Description: "Cierra la jornada: marca ausentes y genera alertas con Bedrock."
-  #     Timeout: 29
-  #     Policies:
-  #       - DynamoDBCrudPolicy:
-  #           TableName: !Ref AlumnosTable
-  #       - DynamoDBCrudPolicy:
-  #           TableName: !Ref AsistenciasTable
-  #       - DynamoDBCrudPolicy:
-  #           TableName: !Ref AlertasTable
-  #       - Statement:
-  #           Effect: Allow
-  #           Action:
-  #             - bedrock:InvokeModel
-  #           Resource:
-  #             - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0"
-  #             - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
-  #             - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
-  #     Events:
-  #       PostCerrarAsistencia:
-  #         Type: HttpApi
-  #         Properties:
-  #           ApiId: !Ref AsisteIAApi
-  #           Path: /cerrar-asistencia
-  #           Method: POST
+  # Cierra la jornada: marca ausentes a quienes no escanearon,
+  # cuenta ausencias consecutivas y llama a Bedrock si llegan
+  # al umbral (por defecto 3), siempre que no exista ya una
+  # alerta para ese alumno en la misma fecha.
+  #
+  # Timeout extendido a 29 segundos porque puede necesitar
+  # llamar a Bedrock varias veces (una por alumno con alerta).
+  # API Gateway HTTP tiene un límite duro de 30 segundos,
+  # así que 29 es el máximo seguro.
+  # ----------------------------------------------------------
+  CerrarAsistenciaFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: asisteia-cerrar-asistencia
+      CodeUri: cerrar_asistencia/
+      Handler: app.lambda_handler
+      Description: "Cierra la jornada: marca ausentes y genera alertas con Bedrock."
+      Timeout: 29              # sobreescribe el Timeout: 10 de Globals
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AlumnosTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AsistenciasTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AlertasTable
+        # Permiso para llamar a Amazon Bedrock.
+        # bedrock:InvokeModel es la acción que usa la API Converse de boto3.
+        - Statement:
+            Effect: Allow
+            Action:
+              - bedrock:InvokeModel
+            Resource:
+              # Inference profile global (el que se llama en el código)
+              - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0"
+              # Foundation model con región explícita (referenciado por el profile)
+              - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
+              # Foundation model sin región (formato alternativo que usa Bedrock internamente)
+              - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
+      Events:
+        PostCerrarAsistencia:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AsisteIAApi
+            Path: /cerrar-asistencia
+            Method: POST
 
   # ----------------------------------------------------------
-  # Función Lambda: GET /alertas  [COMENTADA — pendiente de despliegue]
+  # Función Lambda: GET /alertas
   # ----------------------------------------------------------
-  # AlertasFunction:
-  #   Type: AWS::Serverless::Function
-  #   Properties:
-  #     FunctionName: asisteia-alertas
-  #     CodeUri: alertas/
-  #     Handler: app.lambda_handler
-  #     Description: "Lista alertas y resumen de ausentismo por curso."
-  #     Policies:
-  #       - DynamoDBReadPolicy:
-  #           TableName: !Ref AlertasTable
-  #       - DynamoDBReadPolicy:
-  #           TableName: !Ref AlumnosTable
-  #       - DynamoDBReadPolicy:
-  #           TableName: !Ref AsistenciasTable
-  #     Events:
-  #       GetAlertas:
-  #         Type: HttpApi
-  #         Properties:
-  #           ApiId: !Ref AsisteIAApi
-  #           Path: /alertas
-  #           Method: GET
+  # Devuelve las alertas generadas y un resumen de ausentismo
+  # por curso. Acepta filtros por query string: ?curso=3°A&desde=2025-07-01
+  # ----------------------------------------------------------
+  AlertasFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: asisteia-alertas
+      CodeUri: alertas/
+      Handler: app.lambda_handler
+      Description: "Lista alertas y resumen de ausentismo por curso."
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AlertasTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref AlumnosTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref AsistenciasTable
+      Events:
+        GetAlertas:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AsisteIAApi
+            Path: /alertas
+            Method: GET
 
   # ----------------------------------------------------------
   # Tablas DynamoDB
@@ -262,10 +280,10 @@ Outputs:
     Description: "ARN de la función Lambda de asistencia."
     Value: !GetAtt AsistenciaFunction.Arn
 
-  # CerrarAsistenciaFunctionArn:    [COMENTADO — pendiente de despliegue]
-  #   Description: "ARN de la función Lambda de cerrar-asistencia."
-  #   Value: !GetAtt CerrarAsistenciaFunction.Arn
+  CerrarAsistenciaFunctionArn:
+    Description: "ARN de la función Lambda de cerrar-asistencia."
+    Value: !GetAtt CerrarAsistenciaFunction.Arn
 
-  # AlertasFunctionArn:    [COMENTADO — pendiente de despliegue]
-  #   Description: "ARN de la función Lambda de alertas."
-  #   Value: !GetAtt AlertasFunction.Arn
+  AlertasFunctionArn:
+    Description: "ARN de la función Lambda de alertas."
+    Value: !GetAtt AlertasFunction.Arn

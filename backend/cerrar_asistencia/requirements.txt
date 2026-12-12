@@ -1,0 +1,5 @@
+# tzdata provee la base de datos de zonas horarias (IANA) como paquete pip.
+# Es necesario en Lambda (Amazon Linux) porque el SO no garantiza tener
+# America/Lima disponible para zoneinfo. En macOS y la mayoría de Linux
+# de escritorio no hace falta, pero incluirlo no causa ningún problema.
+tzdata

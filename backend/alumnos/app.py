@@ -7,14 +7,35 @@ El frontend usa alumno_id para generar el código QR en el navegador.
 
 import json
 import os
+from decimal import Decimal
+
 import boto3
-from boto3.dynamodb.conditions import Key
 
 # boto3.resource es el cliente de alto nivel de DynamoDB.
 # Se inicializa fuera del handler para que se reutilice entre
 # invocaciones del mismo contenedor Lambda (warm start).
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(os.environ["ALUMNOS_TABLE"])
+
+
+class _DecimalEncoder(json.JSONEncoder):
+    """
+    DynamoDB devuelve todos los números como decimal.Decimal.
+    json.dumps falla con ese tipo por defecto; este encoder lo convierte
+    a int si no tiene parte decimal, o a float si la tiene.
+    """
+    def default(self, obj):
+        if isinstance(obj, Decimal):
+            return int(obj) if obj % 1 == 0 else float(obj)
+        return super().default(obj)
+
+
+def _resp(status: int, body) -> dict:
+    return {
+        "statusCode": status,
+        "body": json.dumps(body, cls=_DecimalEncoder, ensure_ascii=False),
+        "headers": {"Content-Type": "application/json; charset=utf-8"},
+    }
 
 
 def lambda_handler(event, context):
@@ -47,23 +68,8 @@ def lambda_handler(event, context):
         # consistente en el frontend.
         alumnos.sort(key=lambda a: (a.get("curso", ""), a.get("nombre", "")))
 
-        return {
-            "statusCode": 200,
-            # API Gateway requiere que el body sea un string JSON,
-            # no un dict. Por eso usamos json.dumps().
-            "body": json.dumps(alumnos, ensure_ascii=False),
-            "headers": {
-                "Content-Type": "application/json; charset=utf-8",
-            },
-        }
+        return _resp(200, alumnos)
 
     except Exception as e:
-        # En caso de error inesperado, devolvemos 500 con el mensaje.
-        # En producción real loguearíamos el error completo con
-        # print() o logging, que Lambda envía a CloudWatch automáticamente.
         print(f"Error en GET /alumnos: {e}")
-        return {
-            "statusCode": 500,
-            "body": json.dumps({"error": "error_interno", "detalle": str(e)}),
-            "headers": {"Content-Type": "application/json"},
-        }
+        return _resp(500, {"error": "error_interno", "detalle": str(e)})

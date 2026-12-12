@@ -22,12 +22,34 @@ Respuestas:
 
 import json
 import os
+from decimal import Decimal
+
 import boto3
 from boto3.dynamodb.conditions import Attr
 from botocore.exceptions import ClientError
 
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(os.environ["ASISTENCIAS_TABLE"])
+
+
+class _DecimalEncoder(json.JSONEncoder):
+    """
+    DynamoDB devuelve todos los números como decimal.Decimal.
+    json.dumps falla con ese tipo por defecto; este encoder lo convierte
+    a int si no tiene parte decimal, o a float si la tiene.
+    """
+    def default(self, obj):
+        if isinstance(obj, Decimal):
+            return int(obj) if obj % 1 == 0 else float(obj)
+        return super().default(obj)
+
+
+def _resp(status: int, body: dict) -> dict:
+    return {
+        "statusCode": status,
+        "body": json.dumps(body, cls=_DecimalEncoder, ensure_ascii=False),
+        "headers": {"Content-Type": "application/json; charset=utf-8"},
+    }
 
 
 def lambda_handler(event, context):
@@ -71,11 +93,3 @@ def lambda_handler(event, context):
     except Exception as e:
         print(f"Error inesperado en POST /asistencia: {e}")
         return _resp(500, {"ok": False, "error": "error_interno", "detalle": str(e)})
-
-
-def _resp(status: int, body: dict) -> dict:
-    return {
-        "statusCode": status,
-        "body": json.dumps(body, ensure_ascii=False),
-        "headers": {"Content-Type": "application/json; charset=utf-8"},
-    }
