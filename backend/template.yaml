@@ -12,6 +12,7 @@ Parameters:
     Type: String
     Default: prod
     Description: Nombre del stage del API Gateway (aparece en la URL).
+    # Región de despliegue: us-east-2 (Ohio)
 
 # ------------------------------------------------------------
 # Globals: configuración que se aplica a TODAS las funciones

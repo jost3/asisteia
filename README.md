@@ -72,7 +72,7 @@ Ingresa los valores cuando te los pida:
 ```
 AWS Access Key ID:     (el de tu archivo .csv)
 AWS Secret Access Key: (el de tu archivo .csv)
-Default region name:   us-east-1
+Default region name:   us-east-2
 Default output format: json
 ```
 
@@ -109,7 +109,7 @@ Desde la carpeta `backend/`:
 
 ```bash
 cd backend
-sam build --use-container=false
+sam build
 ```
 
 SAM lee `template.yaml`, descarga las dependencias de cada función Lambda y empaqueta todo.
@@ -126,7 +126,7 @@ SAM te hará varias preguntas. Usa estos valores:
 | Pregunta | Respuesta |
 |---|---|
 | Stack Name | `asisteia` |
-| AWS Region | `us-east-1` |
+| AWS Region | `us-east-2` |
 | Confirm changes before deploy | `y` |
 | Allow SAM CLI IAM role creation | `y` |
 | Disable rollback | `n` |
@@ -143,7 +143,7 @@ Al terminar, SAM imprime los outputs en pantalla. Copia el valor de `ApiUrl`; lo
 en el siguiente paso. Tiene este formato:
 
 ```
-https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com
+https://xxxxxxxxxx.execute-api.us-east-2.amazonaws.com
 ```
 
 ### 3. Despliegues siguientes
@@ -186,7 +186,7 @@ Abre `frontend/app.js` y reemplaza la URL de ejemplo con el valor de `ApiUrl` qu
 del output de SAM:
 
 ```js
-const API_URL = 'https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com';
+const API_URL = 'https://xxxxxxxxxx.execute-api.us-east-2.amazonaws.com';
 ```
 
 Guarda el archivo y haz commit + push a tu repositorio de GitHub.
