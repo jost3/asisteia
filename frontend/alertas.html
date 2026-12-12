@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AsisteIA — Alertas de Ausentismo</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #f1f5f9;
+      --surface:   #ffffff;
+      --border:    #e2e8f0;
+      --text:      #1e293b;
+      --muted:     #64748b;
+      --primary:   #3b82f6;
+      --primary-h: #2563eb;
+      --success:   #22c55e;
+      --warning:   #f59e0b;
+      --danger:    #ef4444;
+      --purple:    #8b5cf6;
+      --radius:    .75rem;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh;
+    }
+
+    /* ---- Header ---- */
+    header {
+      background: var(--primary); color: #fff;
+      padding: 1rem 1.5rem;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: .5rem;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 700; }
+    header .sub { font-size: .8rem; opacity: .85; }
+    .demo-badge {
+      background: rgba(255,255,255,.2); color: #fff;
+      font-size: .75rem; padding: .25rem .6rem; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.4);
+    }
+
+    /* ---- Layout ---- */
+    main { max-width: 900px; margin: 0 auto; padding: 1.5rem 1rem; }
+
+    /* ---- Resumen por curso ---- */
+    .resumen-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem; margin-bottom: 1.5rem;
+    }
+    .resumen-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1rem 1.25rem;
+    }
+    .resumen-curso {
+      font-size: 1.1rem; font-weight: 700; margin-bottom: .6rem;
+    }
+    .resumen-row {
+      display: flex; justify-content: space-between;
+      font-size: .85rem; padding: .2rem 0; border-bottom: 1px solid var(--border);
+    }
+    .resumen-row:last-child { border-bottom: none; }
+    .resumen-row .val { font-weight: 600; }
+    .tasa-alta  { color: var(--success); }
+    .tasa-media { color: var(--warning); }
+    .tasa-baja  { color: var(--danger);  }
+
+    /* ---- Sección ---- */
+    section {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1.25rem; margin-bottom: 1.5rem;
+    }
+    section h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; }
+
+    /* ---- Filtros ---- */
+    .toolbar {
+      display: flex; align-items: center; gap: .75rem;
+      flex-wrap: wrap; margin-bottom: 1rem;
+    }
+    .toolbar label { font-size: .85rem; color: var(--muted); }
+    .toolbar input[type="date"],
+    .toolbar input[type="text"],
+    .toolbar select {
+      border: 1px solid var(--border); border-radius: .4rem;
+      padding: .4rem .6rem; font-size: .9rem; color: var(--text);
+    }
+    .btn {
+      display: inline-flex; align-items: center; gap: .4rem;
+      padding: .5rem 1.1rem; border-radius: .5rem; border: none;
+      font-size: .9rem; font-weight: 600; cursor: pointer; transition: background .15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-h); }
+    .btn-outline {
+      background: transparent; color: var(--primary);
+      border: 1.5px solid var(--primary);
+    }
+    .btn-outline:hover { background: #eff6ff; }
+    .btn-sm { padding: .35rem .75rem; font-size: .8rem; }
+    .btn:disabled { opacity: .6; cursor: not-allowed; }
+
+    /* ---- Tarjeta de alerta ---- */
+    .alerta-lista { display: flex; flex-direction: column; gap: 1rem; }
+    .alerta-card {
+      border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 1rem 1.25rem;
+      border-left: 4px solid var(--danger);
+    }
+    .alerta-header {
+      display: flex; align-items: flex-start;
+      justify-content: space-between; gap: .5rem;
+      flex-wrap: wrap; margin-bottom: .6rem;
+    }
+    .alerta-nombre { font-weight: 700; font-size: 1rem; }
+    .alerta-meta   { font-size: .8rem; color: var(--muted); margin-top: .15rem; }
+    .alerta-badges { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+    .badge {
+      font-size: .7rem; font-weight: 600; padding: .2rem .55rem;
+      border-radius: 999px; white-space: nowrap;
+    }
+    .badge-ausencias { background: #fee2e2; color: #991b1b; }
+    .badge-curso     { background: #e0e7ff; color: #3730a3; }
+    .badge-bedrock   { background: #f3e8ff; color: #6b21a8;
+                       display: inline-flex; align-items: center; gap: .25rem; }
+    .badge-seed      { background: #f1f5f9; color: var(--muted); }
+    .alerta-mensaje {
+      background: #f8fafc; border: 1px solid var(--border);
+      border-radius: .4rem; padding: .75rem 1rem;
+      font-size: .9rem; line-height: 1.6; color: var(--text);
+      margin-bottom: .6rem;
+    }
+    .alerta-actions { display: flex; justify-content: flex-end; }
+
+    /* ---- Estado vacío y carga ---- */
+    .loading-msg { color: var(--muted); font-size: .9rem; padding: 2rem; text-align: center; }
+    .empty-msg   { color: var(--muted); font-size: .9rem; padding: 1.5rem; text-align: center; }
+
+    /* ---- Pie ---- */
+    footer {
+      text-align: center; font-size: .75rem; color: var(--muted);
+      padding: 1.5rem 1rem 2rem;
+    }
+    footer a { color: var(--primary); text-decoration: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🚨 AsisteIA — Alertas de Ausentismo</h1>
+    <div class="sub">Mensajes generados automáticamente para apoderados</div>
+  </div>
+  <span class="demo-badge">⚠ Datos ficticios — solo demo</span>
+</header>
+
+<main>
+
+  <!-- Resumen por curso -->
+  <div id="resumen-cursos">
+    <div class="loading-msg">Cargando resumen…</div>
+  </div>
+
+  <!-- Lista de alertas -->
+  <section>
+    <h2>📋 Alertas generadas</h2>
+
+    <!-- Filtros -->
+    <div class="toolbar">
+      <label for="filtro-curso">Curso:</label>
+      <select id="filtro-curso">
+        <option value="">Todos</option>
+      </select>
+
+      <label for="filtro-desde">Desde:</label>
+      <input type="date" id="filtro-desde" />
+
+      <button class="btn btn-primary btn-sm" id="btn-filtrar">Filtrar</button>
+      <button class="btn btn-outline btn-sm" id="btn-limpiar">Limpiar</button>
+      <a href="index.html" class="btn btn-outline btn-sm">← Volver al panel</a>
+    </div>
+
+    <div id="lista-alertas">
+      <div class="loading-msg">Cargando alertas…</div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  AsisteIA · Desarrollado por Josue Cotera · Hackathon AWS 2026 ·
+  <a href="index.html">Volver al panel</a>
+</footer>
+
+<script src="app.js"></script>
+<script>
+// ----------------------------------------------------------------
+// Inicialización
+// ----------------------------------------------------------------
+cargarDatos();
+
+document.getElementById('btn-filtrar').addEventListener('click', () => {
+  const curso = document.getElementById('filtro-curso').value;
+  const desde = document.getElementById('filtro-desde').value;
+  cargarDatos(curso, desde);
+});
+
+document.getElementById('btn-limpiar').addEventListener('click', () => {
+  document.getElementById('filtro-curso').value = '';
+  document.getElementById('filtro-desde').value = '';
+  cargarDatos();
+});
+
+// ----------------------------------------------------------------
+// Cargar alertas y resumen desde la API
+// ----------------------------------------------------------------
+async function cargarDatos(curso = '', desde = '') {
+  document.getElementById('lista-alertas').innerHTML =
+    '<div class="loading-msg">Cargando alertas…</div>';
+  document.getElementById('resumen-cursos').innerHTML =
+    '<div class="loading-msg">Cargando resumen…</div>';
+
+  const qs = new URLSearchParams();
+  if (curso) qs.set('curso', curso);
+  if (desde) qs.set('desde', desde);
+  const path = '/alertas' + (qs.toString() ? '?' + qs.toString() : '');
+
+  const r = await apiFetch(path);
+  if (!r.ok) {
+    const msg = `<div class="loading-msg" style="color:var(--danger)">
+      Error al cargar alertas: ${r.error}
+    </div>`;
+    document.getElementById('lista-alertas').innerHTML = msg;
+    document.getElementById('resumen-cursos').innerHTML = msg;
+    return;
+  }
+
+  const { alertas, resumen_por_curso } = r.data;
+
+  // Poblar selector de cursos (solo en la carga inicial sin filtros)
+  if (!curso && !desde) {
+    const sel = document.getElementById('filtro-curso');
+    const cursosActuales = new Set([...sel.options].map(o => o.value).filter(Boolean));
+    (resumen_por_curso ?? []).forEach(c => {
+      if (!cursosActuales.has(c.curso)) {
+        const opt = document.createElement('option');
+        opt.value = c.curso;
+        opt.textContent = c.curso;
+        sel.appendChild(opt);
+      }
+    });
+  }
+
+  renderResumen(resumen_por_curso ?? []);
+  renderAlertas(alertas ?? []);
+}
+
+// ----------------------------------------------------------------
+// Resumen por curso
+// ----------------------------------------------------------------
+function renderResumen(resumen) {
+  if (!resumen.length) {
+    document.getElementById('resumen-cursos').innerHTML =
+      '<div class="loading-msg">Sin datos de resumen.</div>';
+    return;
+  }
+
+  const grid = document.createElement('div');
+  grid.className = 'resumen-grid';
+  grid.style.marginBottom = '1.5rem';
+
+  for (const c of resumen) {
+    const tasa  = c.tasa_asistencia_pct ?? 0;
+    const clase = tasa >= 80 ? 'tasa-alta' : tasa >= 60 ? 'tasa-media' : 'tasa-baja';
+
+    const card = document.createElement('div');
+    card.className = 'resumen-card';
+    card.innerHTML = `
+      <div class="resumen-curso">📚 ${c.curso}</div>
+      <div class="resumen-row">
+        <span>Total alumnos</span>
+        <span class="val">${c.total_alumnos}</span>
+      </div>
+      <div class="resumen-row">
+        <span>Ausentes última jornada</span>
+        <span class="val">${c.ausentes_hoy}</span>
+      </div>
+      <div class="resumen-row">
+        <span>Con alerta activa</span>
+        <span class="val" style="color:var(--danger)">${c.con_alerta_activa}</span>
+      </div>
+      <div class="resumen-row">
+        <span>Tasa de asistencia</span>
+        <span class="val ${clase}">${tasa}%</span>
+      </div>
+    `;
+    grid.appendChild(card);
+  }
+
+  document.getElementById('resumen-cursos').replaceChildren(grid);
+}
+
+// ----------------------------------------------------------------
+// Lista de alertas
+// ----------------------------------------------------------------
+function renderAlertas(alertas) {
+  if (!alertas.length) {
+    document.getElementById('lista-alertas').innerHTML =
+      '<div class="empty-msg">No hay alertas para los filtros seleccionados.</div>';
+    return;
+  }
+
+  const lista = document.createElement('div');
+  lista.className = 'alerta-lista';
+
+  for (const a of alertas) {
+    const esBedrock = a.origen === 'bedrock';
+    const card = document.createElement('div');
+    card.className = 'alerta-card';
+
+    card.innerHTML = `
+      <div class="alerta-header">
+        <div>
+          <div class="alerta-nombre">${a.nombre ?? a.alumno_id}</div>
+          <div class="alerta-meta">
+            ${a.fecha_alerta ?? ''}
+          </div>
+        </div>
+        <div class="alerta-badges">
+          <span class="badge badge-curso">${a.curso ?? ''}</span>
+          <span class="badge badge-ausencias">
+            ${a.ausencias_seguidas} ausencia${a.ausencias_seguidas !== 1 ? 's' : ''} seguida${a.ausencias_seguidas !== 1 ? 's' : ''}
+          </span>
+          ${esBedrock
+            ? '<span class="badge badge-bedrock">✦ Generado con IA (Amazon Bedrock)</span>'
+            : '<span class="badge badge-seed">Texto de ejemplo</span>'
+          }
+        </div>
+      </div>
+      <div class="alerta-mensaje">${a.mensaje ?? ''}</div>
+      <div class="alerta-actions">
+        <button class="btn btn-outline btn-sm btn-copiar"
+                data-mensaje="${encodeURIComponent(a.mensaje ?? '')}">
+          📋 Copiar mensaje
+        </button>
+      </div>
+    `;
+    lista.appendChild(card);
+  }
+
+  document.getElementById('lista-alertas').replaceChildren(lista);
+
+  // Eventos de copia
+  document.querySelectorAll('.btn-copiar').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const texto = decodeURIComponent(btn.dataset.mensaje);
+      try {
+        await navigator.clipboard.writeText(texto);
+        toast('Mensaje copiado al portapapeles', 'success', 2500);
+      } catch {
+        toast('No se pudo copiar. Selecciona el texto manualmente.', 'warning');
+      }
+    });
+  });
+}
+</script>
+
+</body>
+</html>

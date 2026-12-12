@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AsisteIA — Panel de Asistencia</title>
+  <style>
+    /* ---- Reset y base ---- */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #f1f5f9;
+      --surface:   #ffffff;
+      --border:    #e2e8f0;
+      --text:      #1e293b;
+      --muted:     #64748b;
+      --primary:   #3b82f6;
+      --primary-h: #2563eb;
+      --success:   #22c55e;
+      --warning:   #f59e0b;
+      --danger:    #ef4444;
+      --radius:    .75rem;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ---- Header ---- */
+    header {
+      background: var(--primary); color: #fff;
+      padding: 1rem 1.5rem;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: .5rem;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 700; }
+    header .sub { font-size: .8rem; opacity: .85; }
+    .demo-badge {
+      background: rgba(255,255,255,.2); color: #fff;
+      font-size: .75rem; padding: .25rem .6rem; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.4);
+    }
+
+    /* ---- Layout ---- */
+    main { max-width: 900px; margin: 0 auto; padding: 1.5rem 1rem; }
+
+    /* ---- Tarjetas de resumen ---- */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 1rem; margin-bottom: 1.5rem;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1rem 1.25rem;
+    }
+    .card-stat { font-size: 2rem; font-weight: 700; line-height: 1; }
+    .card-label { font-size: .8rem; color: var(--muted); margin-top: .25rem; }
+    .card.total   .card-stat { color: var(--text); }
+    .card.presente .card-stat { color: var(--success); }
+    .card.pendiente .card-stat { color: var(--warning); }
+    .card.alerta  .card-stat { color: var(--danger); }
+
+    /* ---- Sección ---- */
+    section { background: var(--surface); border: 1px solid var(--border);
+              border-radius: var(--radius); padding: 1.25rem; margin-bottom: 1.5rem; }
+    section h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; }
+
+    /* ---- Fecha y botón cerrar ---- */
+    .toolbar {
+      display: flex; align-items: center; gap: .75rem;
+      flex-wrap: wrap; margin-bottom: 1rem;
+    }
+    .toolbar label { font-size: .85rem; color: var(--muted); }
+    .toolbar input[type="date"] {
+      border: 1px solid var(--border); border-radius: .4rem;
+      padding: .4rem .6rem; font-size: .9rem; color: var(--text);
+    }
+    .btn {
+      display: inline-flex; align-items: center; gap: .4rem;
+      padding: .5rem 1.1rem; border-radius: .5rem; border: none;
+      font-size: .9rem; font-weight: 600; cursor: pointer; transition: background .15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-h); }
+    .btn-danger  { background: var(--danger);  color: #fff; }
+    .btn-danger:hover:not(:disabled)  { background: #dc2626; }
+    .btn:disabled { opacity: .6; cursor: not-allowed; }
+    .btn-sm { padding: .35rem .75rem; font-size: .8rem; }
+
+    /* ---- Escáner ---- */
+    #scanner-container { margin-bottom: 1rem; }
+    #reader { border-radius: .5rem; overflow: hidden; }
+    .scanner-toggle { margin-bottom: .75rem; }
+
+    /* ---- Lista de alumnos ---- */
+    .alumno-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: .75rem;
+    }
+    .alumno-card {
+      border: 2px solid var(--border); border-radius: var(--radius);
+      padding: .75rem; text-align: center; cursor: pointer;
+      transition: border-color .15s, box-shadow .15s;
+      background: var(--surface);
+    }
+    .alumno-card:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(59,130,246,.15); }
+    .alumno-card.presente { border-color: var(--success); background: #f0fdf4; }
+    .alumno-card.ya-registrado { border-color: var(--success); background: #f0fdf4; opacity: .75; cursor: default; }
+    .alumno-card .qr-wrap { margin: 0 auto .5rem; width: 90px; height: 90px; }
+    .alumno-card .qr-wrap canvas,
+    .alumno-card .qr-wrap img { width: 100%; height: 100%; }
+    .alumno-nombre { font-size: .85rem; font-weight: 600; }
+    .alumno-curso  { font-size: .75rem; color: var(--muted); }
+    .alumno-estado {
+      font-size: .7rem; font-weight: 600; margin-top: .35rem;
+      padding: .15rem .5rem; border-radius: 999px; display: inline-block;
+    }
+    .estado-presente  { background: #dcfce7; color: #15803d; }
+    .estado-pendiente { background: #fef9c3; color: #92400e; }
+
+    /* ---- Aviso de carga ---- */
+    .loading-msg { color: var(--muted); font-size: .9rem; padding: 2rem; text-align: center; }
+
+    /* ---- Pie ---- */
+    footer {
+      text-align: center; font-size: .75rem; color: var(--muted);
+      padding: 1.5rem 1rem 2rem;
+    }
+    footer a { color: var(--primary); text-decoration: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🏫 AsisteIA — Panel de Asistencia</h1>
+    <div class="sub">Registro de asistencia escolar con QR</div>
+  </div>
+  <span class="demo-badge">⚠ Datos ficticios — solo demo</span>
+</header>
+
+<main>
+
+  <!-- Tarjetas de resumen -->
+  <div class="summary-grid">
+    <div class="card total">
+      <div class="card-stat" id="stat-total">—</div>
+      <div class="card-label">Total alumnos</div>
+    </div>
+    <div class="card presente">
+      <div class="card-stat" id="stat-presentes">—</div>
+      <div class="card-label">Presentes hoy</div>
+    </div>
+    <div class="card pendiente">
+      <div class="card-stat" id="stat-pendientes">—</div>
+      <div class="card-label">Sin registrar</div>
+    </div>
+    <div class="card alerta">
+      <div class="card-stat" id="stat-alertas">—</div>
+      <div class="card-label">Con alerta activa</div>
+    </div>
+  </div>
+
+  <!-- Escáner QR -->
+  <section>
+    <h2>📷 Escanear QR con cámara</h2>
+    <div class="scanner-toggle">
+      <button class="btn btn-primary btn-sm" id="btn-scanner">Activar cámara</button>
+    </div>
+    <div id="scanner-container" style="display:none">
+      <div id="reader" style="width:100%;max-width:400px"></div>
+      <p style="font-size:.8rem;color:var(--muted);margin-top:.5rem">
+        Apunta la cámara al código QR del alumno para registrar su presencia.
+      </p>
+    </div>
+  </section>
+
+  <!-- Lista de alumnos -->
+  <section>
+    <h2>👥 Alumnos</h2>
+    <div class="toolbar">
+      <label for="fecha-input">Fecha:</label>
+      <input type="date" id="fecha-input" />
+      <button class="btn btn-danger" id="btn-cerrar">🔒 Cerrar asistencia</button>
+      <a href="alertas.html" class="btn btn-primary btn-sm">Ver alertas →</a>
+    </div>
+    <div id="lista-alumnos">
+      <div class="loading-msg">Cargando alumnos…</div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  AsisteIA · Desarrollado por Josue Cotera · Hackathon AWS 2026
+  <a href="alertas.html">Ver alertas</a>
+</footer>
+
+<!-- CDN: QRCode.js para generar QR en el navegador -->
+<script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+<!-- CDN: html5-qrcode para escanear con la cámara -->
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<!-- Lógica compartida -->
+<script src="app.js"></script>
+
+<script>
+// ----------------------------------------------------------------
+// Estado global de la página
+// ----------------------------------------------------------------
+let _alumnos     = [];          // lista completa de alumnos
+let _presentes   = new Set();   // alumno_ids registrados en la fecha actual
+let _fechaActual = fechaHoyLima();
+let _scanner     = null;
+let _scannerActivo = false;
+
+// ----------------------------------------------------------------
+// Inicialización
+// ----------------------------------------------------------------
+document.getElementById('fecha-input').value = _fechaActual;
+document.getElementById('fecha-input').addEventListener('change', e => {
+  _fechaActual = e.target.value;
+  _presentes.clear();
+  renderAlumnos();
+});
+
+cargarAlumnos();
+
+// ----------------------------------------------------------------
+// Cargar alumnos desde la API
+// ----------------------------------------------------------------
+async function cargarAlumnos() {
+  document.getElementById('lista-alumnos').innerHTML =
+    '<div class="loading-msg">Cargando alumnos…</div>';
+
+  const r = await apiFetch('/alumnos');
+  if (!r.ok) {
+    document.getElementById('lista-alumnos').innerHTML =
+      `<div class="loading-msg" style="color:var(--danger)">
+         Error al cargar alumnos: ${r.error}
+       </div>`;
+    return;
+  }
+
+  _alumnos = r.data;
+  await cargarAlertasParaContador();
+  renderAlumnos();
+}
+
+// ----------------------------------------------------------------
+// Obtiene el conteo de alertas activas para la tarjeta de resumen
+// ----------------------------------------------------------------
+let _alertasActivas = 0;
+async function cargarAlertasParaContador() {
+  const r = await apiFetch('/alertas');
+  if (!r.ok) return;
+  const resumen = r.data.resumen_por_curso ?? [];
+  _alertasActivas = resumen.reduce((s, c) => s + (c.con_alerta_activa ?? 0), 0);
+}
+
+// ----------------------------------------------------------------
+// Renderizar lista de alumnos + tarjetas de resumen
+// ----------------------------------------------------------------
+function renderAlumnos() {
+  const presentes  = _presentes.size;
+  const total      = _alumnos.length;
+  const pendientes = total - presentes;
+
+  document.getElementById('stat-total').textContent     = total;
+  document.getElementById('stat-presentes').textContent = presentes;
+  document.getElementById('stat-pendientes').textContent = pendientes;
+  document.getElementById('stat-alertas').textContent   = _alertasActivas;
+
+  if (!_alumnos.length) {
+    document.getElementById('lista-alumnos').innerHTML =
+      '<div class="loading-msg">No hay alumnos registrados.</div>';
+    return;
+  }
+
+  const grid = document.createElement('div');
+  grid.className = 'alumno-grid';
+
+  for (const alumno of _alumnos) {
+    const estaPresente = _presentes.has(alumno.alumno_id);
+    const card = document.createElement('div');
+    card.className = 'alumno-card' + (estaPresente ? ' ya-registrado' : '');
+    card.dataset.id = alumno.alumno_id;
+
+    // Contenedor del QR (se llena con QRCode.js después)
+    const qrWrap = document.createElement('div');
+    qrWrap.className = 'qr-wrap';
+    qrWrap.id = `qr-${alumno.alumno_id}`;
+
+    card.innerHTML = `
+      <div class="alumno-nombre">${alumno.nombre}</div>
+      <div class="alumno-curso">${alumno.curso}</div>
+      <div class="alumno-estado ${estaPresente ? 'estado-presente' : 'estado-pendiente'}">
+        ${estaPresente ? '✓ Presente' : '• Sin registrar'}
+      </div>
+    `;
+    // Insertar qrWrap después del nombre/curso y antes del estado
+    card.insertBefore(qrWrap, card.children[0]);
+
+    // Clic en la tarjeta → registrar presencia (atajo de demo)
+    card.addEventListener('click', () => registrarPresencia(alumno.alumno_id, alumno.nombre));
+
+    grid.appendChild(card);
+
+    // Generar QR con el alumno_id como contenido
+    QRCode.toCanvas(document.createElement('canvas'), alumno.alumno_id, {
+      width: 90, margin: 1,
+      color: { dark: '#1e293b', light: '#ffffff' },
+    }, (err, canvas) => {
+      const wrap = document.getElementById(`qr-${alumno.alumno_id}`);
+      if (!err && wrap) wrap.appendChild(canvas);
+    });
+  }
+
+  document.getElementById('lista-alumnos').replaceChildren(grid);
+}
+
+// ----------------------------------------------------------------
+// Registrar presencia (clic en tarjeta o escaneo de QR)
+// ----------------------------------------------------------------
+async function registrarPresencia(alumnoId, nombre) {
+  // Nombre puede ser desconocido si viene del escáner
+  const alumno = _alumnos.find(a => a.alumno_id === alumnoId);
+  const displayNombre = nombre ?? alumno?.nombre ?? alumnoId;
+
+  if (_presentes.has(alumnoId)) {
+    toast(`${displayNombre} ya está registrado`, 'info', 2000);
+    return;
+  }
+
+  const r = await apiFetch('/asistencia', {
+    method: 'POST',
+    body: JSON.stringify({ alumno_id: alumnoId, fecha: _fechaActual }),
+  });
+
+  if (r.ok) {
+    _presentes.add(alumnoId);
+    renderAlumnos();
+    toast(`✓ ${displayNombre} registrado como presente`, 'success');
+  } else if (r.error === 'ya_registrado') {
+    _presentes.add(alumnoId); // sincronizar estado local
+    renderAlumnos();
+    toast(`${displayNombre} ya tenía registro en el servidor`, 'info');
+  } else {
+    toast(`Error al registrar a ${displayNombre}: ${r.error}`, 'error');
+  }
+}
+
+// ----------------------------------------------------------------
+// Escáner de cámara con html5-qrcode
+// ----------------------------------------------------------------
+document.getElementById('btn-scanner').addEventListener('click', () => {
+  if (_scannerActivo) {
+    detenerScanner();
+  } else {
+    iniciarScanner();
+  }
+});
+
+function iniciarScanner() {
+  document.getElementById('scanner-container').style.display = 'block';
+  document.getElementById('btn-scanner').textContent = 'Detener cámara';
+  _scannerActivo = true;
+
+  _scanner = new Html5Qrcode('reader');
+  _scanner.start(
+    { facingMode: 'environment' },   // cámara trasera en celular
+    { fps: 10, qrbox: { width: 220, height: 220 } },
+    (decodedText) => {
+      // Pausa brevemente para evitar lecturas dobles
+      _scanner.pause();
+      registrarPresencia(decodedText, null).then(() => {
+        setTimeout(() => {
+          if (_scanner && _scannerActivo) _scanner.resume();
+        }, 1500);
+      });
+    },
+    () => {}  // onError: ignorar fotogramas sin QR
+  ).catch(err => {
+    toast('No se pudo acceder a la cámara: ' + err, 'error');
+    detenerScanner();
+  });
+}
+
+function detenerScanner() {
+  document.getElementById('btn-scanner').textContent = 'Activar cámara';
+  document.getElementById('scanner-container').style.display = 'none';
+  _scannerActivo = false;
+  if (_scanner) {
+    _scanner.stop().catch(() => {});
+    _scanner = null;
+  }
+}
+
+// ----------------------------------------------------------------
+// Cerrar asistencia
+// ----------------------------------------------------------------
+document.getElementById('btn-cerrar').addEventListener('click', async () => {
+  const fecha = document.getElementById('fecha-input').value;
+  if (!confirm(
+    `¿Cerrar asistencia del ${fecha}?\n\n` +
+    `Los alumnos sin registro quedarán marcados como AUSENTES.\n` +
+    `Se generarán alertas con IA para quienes superen el umbral de ausencias.`
+  )) return;
+
+  const btn = document.getElementById('btn-cerrar');
+  const restaurar = btnCargando(btn, 'Cerrando…');
+
+  const r = await apiFetch('/cerrar-asistencia', {
+    method: 'POST',
+    body: JSON.stringify({ fecha }),
+  });
+
+  restaurar();
+
+  if (r.ok || r.status === 207) {
+    const d = r.data;
+    let msg = `Asistencia cerrada. Ausentes: ${d.ausentes_marcados}. Alertas generadas: ${d.alertas_generadas}.`;
+    if (d.alertas_omitidas_duplicado > 0) msg += ` Duplicadas omitidas: ${d.alertas_omitidas_duplicado}.`;
+    const tipo = r.status === 207 ? 'warning' : 'success';
+    toast(msg, tipo, 6000);
+    if (d.errores_bedrock?.length) {
+      d.errores_bedrock.forEach(e =>
+        toast(`⚠ Error Bedrock para ${e.nombre}: ${e.error}`, 'error', 8000)
+      );
+    }
+    // Actualizar contador de alertas
+    await cargarAlertasParaContador();
+    renderAlumnos();
+  } else {
+    toast(`Error al cerrar asistencia: ${r.error}`, 'error');
+  }
+});
+</script>
+
+</body>
+</html>
