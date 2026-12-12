@@ -100,25 +100,29 @@ Resources:
             Method: GET
 
   # ----------------------------------------------------------
-  # Función Lambda: POST /asistencia  [COMENTADA — pendiente de despliegue]
+  # Función Lambda: POST /asistencia
   # ----------------------------------------------------------
-  # AsistenciaFunction:
-  #   Type: AWS::Serverless::Function
-  #   Properties:
-  #     FunctionName: asisteia-asistencia
-  #     CodeUri: asistencia/
-  #     Handler: app.lambda_handler
-  #     Description: "Registra a un alumno como presente al escanear su QR."
-  #     Policies:
-  #       - DynamoDBCrudPolicy:
-  #           TableName: !Ref AsistenciasTable
-  #     Events:
-  #       PostAsistencia:
-  #         Type: HttpApi
-  #         Properties:
-  #           ApiId: !Ref AsisteIAApi
-  #           Path: /asistencia
-  #           Method: POST
+  # Recibe {alumno_id, fecha} y registra al alumno como presente.
+  # Usa ConditionExpression para rechazar si ya fue escaneado hoy
+  # (evita doble registro sin necesidad de leer antes de escribir).
+  # ----------------------------------------------------------
+  AsistenciaFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: asisteia-asistencia
+      CodeUri: asistencia/
+      Handler: app.lambda_handler
+      Description: "Registra a un alumno como presente al escanear su QR."
+      Policies:
+        - DynamoDBCrudPolicy:    # lectura + escritura (necesita PutItem con Condition)
+            TableName: !Ref AsistenciasTable
+      Events:
+        PostAsistencia:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AsisteIAApi
+            Path: /asistencia
+            Method: POST
 
   # ----------------------------------------------------------
   # Función Lambda: POST /cerrar-asistencia  [COMENTADA — pendiente de despliegue]
@@ -254,9 +258,9 @@ Outputs:
     Description: "ARN de la función Lambda de alumnos."
     Value: !GetAtt AlumnosFunction.Arn
 
-  # AsistenciaFunctionArn:    [COMENTADO — pendiente de despliegue]
-  #   Description: "ARN de la función Lambda de asistencia."
-  #   Value: !GetAtt AsistenciaFunction.Arn
+  AsistenciaFunctionArn:
+    Description: "ARN de la función Lambda de asistencia."
+    Value: !GetAtt AsistenciaFunction.Arn
 
   # CerrarAsistenciaFunctionArn:    [COMENTADO — pendiente de despliegue]
   #   Description: "ARN de la función Lambda de cerrar-asistencia."

@@ -1,0 +1,2 @@
+# boto3 viene preinstalado en el entorno de ejecución de Lambda.
+# No se necesitan dependencias adicionales para esta función.
