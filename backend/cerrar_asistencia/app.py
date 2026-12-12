@@ -96,12 +96,20 @@ def lambda_handler(event, context):
     except json.JSONDecodeError:
         return _resp(400, {"ok": False, "error": "body_invalido"})
 
-    fecha = body.get("fecha", "").strip()
-    curso = body.get("curso", "").strip() or None   # None = todos los cursos
+    fecha_recibida = body.get("fecha", "").strip()
+    curso          = body.get("curso", "").strip() or None   # None = todos los cursos
 
-    # Si no se envía fecha, usamos la fecha actual en Lima
-    if not fecha:
-        fecha = datetime.now(ZONA_LIMA).date().isoformat()
+    # Calcular fecha de hoy en Lima
+    hoy = datetime.now(ZONA_LIMA).date().isoformat()
+
+    # Si se recibe fecha, debe coincidir con hoy. Si no se recibe, se usa hoy.
+    if fecha_recibida and fecha_recibida != hoy:
+        return _resp(400, {
+            "ok": False,
+            "error": "fecha_incorrecta",
+            "mensaje": "La fecha no es correcta: solo se puede registrar la asistencia de hoy",
+        })
+    fecha = hoy
 
     # --- Obtener alumnos ---
     alumnos = _obtener_alumnos(curso)

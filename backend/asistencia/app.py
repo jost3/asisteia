@@ -1,43 +1,49 @@
 """
 Lambda: POST /asistencia
-Registra a un alumno como presente al escanear su QR.
+Registra la presencia de un alumno al escanear su QR.
+
+Flujo:
+  1. Valida que la fecha recibida (o la calculada) coincida con hoy en Lima.
+  2. Verifica que el alumno_id exista en la tabla Alumnos.
+  3. Consulta el registro del alumno para esa fecha en Asistencias:
+       a. No existe           → inserta {presente: True}             → 200 "ok"
+       b. Existe, presente=True  → ya estaba presente                → 409 "ya_registrado"
+       c. Existe, presente=False → actualiza a presente=True, tarde=True
+                                   y elimina su alerta del día si existe → 200 "tardanza"
 
 Request body (JSON):
+  { "alumno_id": "A001" }          ← fecha es opcional; si falta se usa hoy en Lima
   { "alumno_id": "A001", "fecha": "2025-07-14" }
 
 Respuestas:
   200 { "ok": true }
-      El registro se insertó correctamente.
-
+  200 { "ok": true, "tardanza": true }
+  400 { "ok": false, "error": "fecha_incorrecta",
+        "mensaje": "La fecha no es correcta: solo se puede registrar la asistencia de hoy" }
+  400 { "ok": false, "error": "alumno_no_encontrado" }
   409 { "ok": false, "error": "ya_registrado" }
-      Ya existía un registro para ese alumno en esa fecha.
-      Garantizado sin condición de carrera gracias a ConditionExpression.
-
-  400 { "ok": false, "error": "campos_requeridos" }
-      Falta alumno_id o fecha en el body.
-
   500 { "ok": false, "error": "error_interno", "detalle": "..." }
-      Error inesperado.
 """
 
 import json
 import os
 from decimal import Decimal
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import boto3
-from boto3.dynamodb.conditions import Attr
+from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
-dynamodb = boto3.resource("dynamodb")
-table = dynamodb.Table(os.environ["ASISTENCIAS_TABLE"])
+ZONA_LIMA = ZoneInfo("America/Lima")
+
+dynamodb         = boto3.resource("dynamodb")
+tabla_asistencias = dynamodb.Table(os.environ["ASISTENCIAS_TABLE"])
+tabla_alumnos     = dynamodb.Table(os.environ["ALUMNOS_TABLE"])
+tabla_alertas     = dynamodb.Table(os.environ["ALERTAS_TABLE"])
 
 
 class _DecimalEncoder(json.JSONEncoder):
-    """
-    DynamoDB devuelve todos los números como decimal.Decimal.
-    json.dumps falla con ese tipo por defecto; este encoder lo convierte
-    a int si no tiene parte decimal, o a float si la tiene.
-    """
     def default(self, obj):
         if isinstance(obj, Decimal):
             return int(obj) if obj % 1 == 0 else float(obj)
@@ -54,42 +60,69 @@ def _resp(status: int, body: dict) -> dict:
 
 def lambda_handler(event, context):
     # --- Parsear body ---
-    # API Gateway HTTP envía el body como string; hay que deserializarlo.
     try:
         body = json.loads(event.get("body") or "{}")
     except json.JSONDecodeError:
         return _resp(400, {"ok": False, "error": "body_invalido"})
 
     alumno_id = body.get("alumno_id", "").strip()
-    fecha     = body.get("fecha", "").strip()
+    fecha_recibida = body.get("fecha", "").strip()
 
-    if not alumno_id or not fecha:
+    if not alumno_id:
         return _resp(400, {"ok": False, "error": "campos_requeridos"})
 
-    # --- Insertar con ConditionExpression ---
-    # attribute_not_exists(alumno_id) falla si ya existe un ítem con
-    # esa clave primaria (alumno_id + fecha). Esto garantiza que un
-    # alumno no pueda ser marcado presente dos veces el mismo día,
-    # incluso si dos peticiones llegan al mismo tiempo (atómica en DynamoDB).
-    try:
-        table.put_item(
-            Item={
-                "alumno_id": alumno_id,
-                "fecha":     fecha,
-                "presente":  True,
-            },
-            ConditionExpression=Attr("alumno_id").not_exists(),
-        )
+    # --- Calcular fecha de hoy en Lima ---
+    hoy = datetime.now(ZONA_LIMA).date().isoformat()
+
+    # Si se recibe fecha, debe coincidir con hoy. Si no se recibe, se usa hoy.
+    if fecha_recibida and fecha_recibida != hoy:
+        return _resp(400, {
+            "ok": False,
+            "error": "fecha_incorrecta",
+            "mensaje": "La fecha no es correcta: solo se puede registrar la asistencia de hoy",
+        })
+    fecha = hoy
+
+    # --- Verificar que el alumno existe ---
+    resp_alumno = tabla_alumnos.get_item(Key={"alumno_id": alumno_id})
+    if "Item" not in resp_alumno:
+        return _resp(400, {"ok": False, "error": "alumno_no_encontrado"})
+
+    # --- Consultar registro existente ---
+    resp_reg = tabla_asistencias.get_item(
+        Key={"alumno_id": alumno_id, "fecha": fecha}
+    )
+    registro = resp_reg.get("Item")
+
+    # Caso a: sin registro previo → insertar presente=True
+    if registro is None:
+        tabla_asistencias.put_item(Item={
+            "alumno_id": alumno_id,
+            "fecha":     fecha,
+            "presente":  True,
+        })
         return _resp(200, {"ok": True})
 
-    except ClientError as e:
-        # ConditionalCheckFailedException es el error específico que
-        # lanza DynamoDB cuando la condición no se cumple.
-        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
-            return _resp(409, {"ok": False, "error": "ya_registrado"})
-        print(f"Error DynamoDB en POST /asistencia: {e}")
-        return _resp(500, {"ok": False, "error": "error_interno", "detalle": str(e)})
+    # Caso b: ya estaba presente
+    if registro.get("presente", False):
+        return _resp(409, {"ok": False, "error": "ya_registrado"})
 
-    except Exception as e:
-        print(f"Error inesperado en POST /asistencia: {e}")
-        return _resp(500, {"ok": False, "error": "error_interno", "detalle": str(e)})
+    # Caso c: estaba marcado ausente → tardanza
+    # UpdateItem sobreescribe solo los campos indicados sin reemplazar el ítem completo.
+    tabla_asistencias.update_item(
+        Key={"alumno_id": alumno_id, "fecha": fecha},
+        UpdateExpression="SET presente = :p, tarde = :t",
+        ExpressionAttributeValues={":p": True, ":t": True},
+    )
+
+    # Eliminar la alerta del día si existe (ya no es ausente)
+    try:
+        tabla_alertas.delete_item(
+            Key={"alumno_id": alumno_id, "fecha_alerta": fecha}
+        )
+    except ClientError as e:
+        # Si falla el borrado de la alerta, no bloqueamos el registro de tardanza.
+        # Registramos el error para CloudWatch pero devolvemos éxito igual.
+        print(f"Aviso: no se pudo eliminar alerta de {alumno_id} para {fecha}: {e}")
+
+    return _resp(200, {"ok": True, "tardanza": True})

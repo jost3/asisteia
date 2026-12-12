@@ -260,6 +260,27 @@ asistente_ia/
 
 ---
 
+## Mejoras futuras
+
+Funcionalidades no implementadas en la demo pero recomendadas para un entorno real:
+
+**Edición de asistencias por personal autorizado**
+El sistema actual solo permite registrar presencia el día de hoy. En un colegio real puede
+ser necesario corregir errores (alumno marcado ausente por error del sistema, justificación
+médica tardía, etc.). Una implementación recomendada:
+
+- Agregar un endpoint `PATCH /asistencia/{alumno_id}/{fecha}` que permita modificar un
+  registro existente.
+- Exigir un campo `motivo` obligatorio (texto libre) y un campo `modificado_por` que
+  identifique al personal que realizó el cambio.
+- Proteger ese endpoint con autenticación (Amazon Cognito) y autorización por rol: solo
+  usuarios con rol `director` o `secretaria` podrían modificar registros de días anteriores;
+  los profesores solo podrían registrar el día actual.
+- Guardar un historial de modificaciones en una tabla `HistorialAsistencias` con el valor
+  anterior, el nuevo valor, el motivo y el timestamp, para auditoría.
+
+---
+
 ## Eliminar todos los recursos de AWS
 
 Cuando ya no necesites la demo, borra todo para evitar costos:

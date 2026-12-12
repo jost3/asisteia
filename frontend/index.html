@@ -108,6 +108,7 @@
     .alumno-card:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(59,130,246,.15); }
     .alumno-card.presente { border-color: var(--success); background: #f0fdf4; }
     .alumno-card.ya-registrado { border-color: var(--success); background: #f0fdf4; opacity: .75; cursor: default; }
+    .alumno-card.tardanza { border-color: var(--warning); background: #fffbeb; }
     .alumno-card .qr-wrap { margin: 0 auto .5rem; width: 90px; height: 90px; }
     .alumno-card .qr-wrap canvas,
     .alumno-card .qr-wrap img { width: 100%; height: 100%; }
@@ -118,7 +119,8 @@
       padding: .15rem .5rem; border-radius: 999px; display: inline-block;
     }
     .estado-presente  { background: #dcfce7; color: #15803d; }
-    .estado-pendiente { background: #fef9c3; color: #92400e; }
+    .estado-tardanza  { background: #fef9c3; color: #92400e; }
+    .estado-pendiente { background: #f1f5f9; color: var(--muted); }
 
     /* ---- Aviso de carga ---- */
     .loading-msg { color: var(--muted); font-size: .9rem; padding: 2rem; text-align: center; }
@@ -181,8 +183,7 @@
   <section>
     <h2>👥 Alumnos</h2>
     <div class="toolbar">
-      <label for="fecha-input">Fecha:</label>
-      <input type="date" id="fecha-input" />
+      <span style="font-size:.85rem;color:var(--muted)">Fecha: <strong id="fecha-display"></strong></span>
       <button class="btn btn-danger" id="btn-cerrar">🔒 Cerrar asistencia</button>
       <a href="alertas.html" class="btn btn-primary btn-sm">Ver alertas →</a>
     </div>
@@ -209,22 +210,17 @@
 // ----------------------------------------------------------------
 // Estado global de la página
 // ----------------------------------------------------------------
-let _alumnos     = [];          // lista completa de alumnos
-let _presentes   = new Set();   // alumno_ids registrados en la fecha actual
-let _fechaActual = fechaHoyLima();
-let _scanner     = null;
-let _scannerActivo = false;
+let _alumnos       = [];   // lista completa de alumnos
+let _presentes     = new Set();   // alumno_ids presentes (incluye tardanzas)
+let _tardanzas     = new Set();   // alumno_ids registrados con tardanza
+const _fechaActual = fechaHoyLima();  // siempre la fecha de hoy en Lima; inmutable
+
+// Mostrar la fecha en el panel (solo lectura, no editable)
+document.getElementById('fecha-display').textContent = _fechaActual;
 
 // ----------------------------------------------------------------
 // Inicialización
 // ----------------------------------------------------------------
-document.getElementById('fecha-input').value = _fechaActual;
-document.getElementById('fecha-input').addEventListener('change', e => {
-  _fechaActual = e.target.value;
-  _presentes.clear();
-  renderAlumnos();
-});
-
 cargarAlumnos();
 
 // ----------------------------------------------------------------
@@ -249,7 +245,7 @@ async function cargarAlumnos() {
 }
 
 // ----------------------------------------------------------------
-// Obtiene el conteo de alertas activas para la tarjeta de resumen
+// Conteo de alertas activas para la tarjeta de resumen
 // ----------------------------------------------------------------
 let _alertasActivas = 0;
 async function cargarAlertasParaContador() {
@@ -267,10 +263,10 @@ function renderAlumnos() {
   const total      = _alumnos.length;
   const pendientes = total - presentes;
 
-  document.getElementById('stat-total').textContent     = total;
-  document.getElementById('stat-presentes').textContent = presentes;
+  document.getElementById('stat-total').textContent      = total;
+  document.getElementById('stat-presentes').textContent  = presentes;
   document.getElementById('stat-pendientes').textContent = pendientes;
-  document.getElementById('stat-alertas').textContent   = _alertasActivas;
+  document.getElementById('stat-alertas').textContent    = _alertasActivas;
 
   if (!_alumnos.length) {
     document.getElementById('lista-alumnos').innerHTML =
@@ -282,12 +278,23 @@ function renderAlumnos() {
   grid.className = 'alumno-grid';
 
   for (const alumno of _alumnos) {
+    const esTardanza  = _tardanzas.has(alumno.alumno_id);
     const estaPresente = _presentes.has(alumno.alumno_id);
+
+    const estadoClase = esTardanza ? 'tardanza'
+                       : estaPresente ? 'ya-registrado'
+                       : '';
+    const estadoLabel = esTardanza  ? '⏰ Tardanza'
+                       : estaPresente ? '✓ Presente'
+                       : '• Sin registrar';
+    const estadoCSS   = esTardanza  ? 'estado-tardanza'
+                       : estaPresente ? 'estado-presente'
+                       : 'estado-pendiente';
+
     const card = document.createElement('div');
-    card.className = 'alumno-card' + (estaPresente ? ' ya-registrado' : '');
+    card.className = `alumno-card ${estadoClase}`.trim();
     card.dataset.id = alumno.alumno_id;
 
-    // Contenedor del QR (se llena con QRCode.js después)
     const qrWrap = document.createElement('div');
     qrWrap.className = 'qr-wrap';
     qrWrap.id = `qr-${alumno.alumno_id}`;
@@ -295,19 +302,12 @@ function renderAlumnos() {
     card.innerHTML = `
       <div class="alumno-nombre">${alumno.nombre}</div>
       <div class="alumno-curso">${alumno.curso}</div>
-      <div class="alumno-estado ${estaPresente ? 'estado-presente' : 'estado-pendiente'}">
-        ${estaPresente ? '✓ Presente' : '• Sin registrar'}
-      </div>
+      <div class="alumno-estado ${estadoCSS}">${estadoLabel}</div>
     `;
-    // Insertar qrWrap después del nombre/curso y antes del estado
     card.insertBefore(qrWrap, card.children[0]);
-
-    // Clic en la tarjeta → registrar presencia (atajo de demo)
     card.addEventListener('click', () => registrarPresencia(alumno.alumno_id, alumno.nombre));
-
     grid.appendChild(card);
 
-    // Generar QR con el alumno_id como contenido
     QRCode.toCanvas(document.createElement('canvas'), alumno.alumno_id, {
       width: 90, margin: 1,
       color: { dark: '#1e293b', light: '#ffffff' },
@@ -324,28 +324,43 @@ function renderAlumnos() {
 // Registrar presencia (clic en tarjeta o escaneo de QR)
 // ----------------------------------------------------------------
 async function registrarPresencia(alumnoId, nombre) {
-  // Nombre puede ser desconocido si viene del escáner
   const alumno = _alumnos.find(a => a.alumno_id === alumnoId);
   const displayNombre = nombre ?? alumno?.nombre ?? alumnoId;
 
-  if (_presentes.has(alumnoId)) {
-    toast(`${displayNombre} ya está registrado`, 'info', 2000);
+  // Si ya está presente (no tardanza), no volver a registrar
+  if (_presentes.has(alumnoId) && !_tardanzas.has(alumnoId)) {
+    toast(`${displayNombre} ya está registrado como presente`, 'info', 2000);
     return;
   }
 
+  // Siempre se envía la fecha de hoy en Lima; el backend la validará igual
   const r = await apiFetch('/asistencia', {
     method: 'POST',
     body: JSON.stringify({ alumno_id: alumnoId, fecha: _fechaActual }),
   });
 
-  if (r.ok) {
+  if (r.ok && !r.data?.tardanza) {
     _presentes.add(alumnoId);
     renderAlumnos();
     toast(`✓ ${displayNombre} registrado como presente`, 'success');
-  } else if (r.error === 'ya_registrado') {
-    _presentes.add(alumnoId); // sincronizar estado local
+
+  } else if (r.ok && r.data?.tardanza) {
+    _presentes.add(alumnoId);
+    _tardanzas.add(alumnoId);
     renderAlumnos();
-    toast(`${displayNombre} ya tenía registro en el servidor`, 'info');
+    toast(`⏰ ${displayNombre} registrado como tardanza`, 'warning');
+
+  } else if (r.error === 'ya_registrado') {
+    _presentes.add(alumnoId);
+    renderAlumnos();
+    toast(`${displayNombre} ya tenía registro de presencia en el servidor`, 'info');
+
+  } else if (r.error === 'fecha_incorrecta') {
+    toast(r.raw?.mensaje ?? 'La fecha no es correcta: solo se puede registrar la asistencia de hoy', 'error', 6000);
+
+  } else if (r.error === 'alumno_no_encontrado') {
+    toast(`El código escaneado no corresponde a ningún alumno`, 'error');
+
   } else {
     toast(`Error al registrar a ${displayNombre}: ${r.error}`, 'error');
   }
@@ -355,12 +370,11 @@ async function registrarPresencia(alumnoId, nombre) {
 // Escáner de cámara con html5-qrcode
 // ----------------------------------------------------------------
 document.getElementById('btn-scanner').addEventListener('click', () => {
-  if (_scannerActivo) {
-    detenerScanner();
-  } else {
-    iniciarScanner();
-  }
+  _scannerActivo ? detenerScanner() : iniciarScanner();
 });
+
+let _scanner     = null;
+let _scannerActivo = false;
 
 function iniciarScanner() {
   document.getElementById('scanner-container').style.display = 'block';
@@ -369,10 +383,9 @@ function iniciarScanner() {
 
   _scanner = new Html5Qrcode('reader');
   _scanner.start(
-    { facingMode: 'environment' },   // cámara trasera en celular
+    { facingMode: 'environment' },
     { fps: 10, qrbox: { width: 220, height: 220 } },
     (decodedText) => {
-      // Pausa brevemente para evitar lecturas dobles
       _scanner.pause();
       registrarPresencia(decodedText, null).then(() => {
         setTimeout(() => {
@@ -380,7 +393,7 @@ function iniciarScanner() {
         }, 1500);
       });
     },
-    () => {}  // onError: ignorar fotogramas sin QR
+    () => {}
   ).catch(err => {
     toast('No se pudo acceder a la cámara: ' + err, 'error');
     detenerScanner();
@@ -401,9 +414,8 @@ function detenerScanner() {
 // Cerrar asistencia
 // ----------------------------------------------------------------
 document.getElementById('btn-cerrar').addEventListener('click', async () => {
-  const fecha = document.getElementById('fecha-input').value;
   if (!confirm(
-    `¿Cerrar asistencia del ${fecha}?\n\n` +
+    `¿Cerrar asistencia del ${_fechaActual}?\n\n` +
     `Los alumnos sin registro quedarán marcados como AUSENTES.\n` +
     `Se generarán alertas con IA para quienes superen el umbral de ausencias.`
   )) return;
@@ -411,9 +423,10 @@ document.getElementById('btn-cerrar').addEventListener('click', async () => {
   const btn = document.getElementById('btn-cerrar');
   const restaurar = btnCargando(btn, 'Cerrando…');
 
+  // El frontend envía la fecha de hoy; el backend la validará de todas formas
   const r = await apiFetch('/cerrar-asistencia', {
     method: 'POST',
-    body: JSON.stringify({ fecha }),
+    body: JSON.stringify({ fecha: _fechaActual }),
   });
 
   restaurar();
@@ -422,16 +435,18 @@ document.getElementById('btn-cerrar').addEventListener('click', async () => {
     const d = r.data;
     let msg = `Asistencia cerrada. Ausentes: ${d.ausentes_marcados}. Alertas generadas: ${d.alertas_generadas}.`;
     if (d.alertas_omitidas_duplicado > 0) msg += ` Duplicadas omitidas: ${d.alertas_omitidas_duplicado}.`;
-    const tipo = r.status === 207 ? 'warning' : 'success';
-    toast(msg, tipo, 6000);
+    toast(msg, r.status === 207 ? 'warning' : 'success', 6000);
     if (d.errores_bedrock?.length) {
       d.errores_bedrock.forEach(e =>
         toast(`⚠ Error Bedrock para ${e.nombre}: ${e.error}`, 'error', 8000)
       );
     }
-    // Actualizar contador de alertas
     await cargarAlertasParaContador();
     renderAlumnos();
+
+  } else if (r.error === 'fecha_incorrecta') {
+    toast(r.raw?.mensaje ?? 'La fecha no es correcta: solo se puede registrar la asistencia de hoy', 'error', 6000);
+
   } else {
     toast(`Error al cerrar asistencia: ${r.error}`, 'error');
   }

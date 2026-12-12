@@ -114,8 +114,12 @@ Resources:
       Handler: app.lambda_handler
       Description: "Registra a un alumno como presente al escanear su QR."
       Policies:
-        - DynamoDBCrudPolicy:    # lectura + escritura (necesita PutItem con Condition)
+        - DynamoDBCrudPolicy:    # lectura + escritura en Asistencias
             TableName: !Ref AsistenciasTable
+        - DynamoDBReadPolicy:    # lectura para verificar que el alumno existe
+            TableName: !Ref AlumnosTable
+        - DynamoDBCrudPolicy:    # borrar alerta al registrar tardanza
+            TableName: !Ref AlertasTable
       Events:
         PostAsistencia:
           Type: HttpApi
