@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AsisteIA — Alertas de Ausentismo</title>
+  <title>AsisteIA — Alertas y Análisis</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -20,6 +20,7 @@
       --purple:    #8b5cf6;
       --radius:    .75rem;
     }
+
     body {
       font-family: system-ui, -apple-system, sans-serif;
       background: var(--bg); color: var(--text); min-height: 100vh;
@@ -41,7 +42,7 @@
     }
 
     /* ---- Layout ---- */
-    main { max-width: 900px; margin: 0 auto; padding: 1.5rem 1rem; }
+    main { max-width: 960px; margin: 0 auto; padding: 1.5rem 1rem; }
 
     /* ---- Resumen por curso ---- */
     .resumen-grid {
@@ -53,9 +54,7 @@
       background: var(--surface); border: 1px solid var(--border);
       border-radius: var(--radius); padding: 1rem 1.25rem;
     }
-    .resumen-curso {
-      font-size: 1.1rem; font-weight: 700; margin-bottom: .6rem;
-    }
+    .resumen-curso { font-size: 1.1rem; font-weight: 700; margin-bottom: .6rem; }
     .resumen-row {
       display: flex; justify-content: space-between;
       font-size: .85rem; padding: .2rem 0; border-bottom: 1px solid var(--border);
@@ -73,14 +72,13 @@
     }
     section h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; }
 
-    /* ---- Filtros ---- */
+    /* ---- Toolbar / filtros ---- */
     .toolbar {
       display: flex; align-items: center; gap: .75rem;
       flex-wrap: wrap; margin-bottom: 1rem;
     }
     .toolbar label { font-size: .85rem; color: var(--muted); }
     .toolbar input[type="date"],
-    .toolbar input[type="text"],
     .toolbar select {
       border: 1px solid var(--border); border-radius: .4rem;
       padding: .4rem .6rem; font-size: .9rem; color: var(--text);
@@ -92,6 +90,8 @@
     }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-primary:hover:not(:disabled) { background: var(--primary-h); }
+    .btn-purple  { background: var(--purple);  color: #fff; }
+    .btn-purple:hover:not(:disabled)  { background: #7c3aed; }
     .btn-outline {
       background: transparent; color: var(--primary);
       border: 1.5px solid var(--primary);
@@ -100,12 +100,11 @@
     .btn-sm { padding: .35rem .75rem; font-size: .8rem; }
     .btn:disabled { opacity: .6; cursor: not-allowed; }
 
-    /* ---- Tarjeta de alerta ---- */
+    /* ---- Alertas ---- */
     .alerta-lista { display: flex; flex-direction: column; gap: 1rem; }
     .alerta-card {
       border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 1rem 1.25rem;
-      border-left: 4px solid var(--danger);
+      padding: 1rem 1.25rem; border-left: 4px solid var(--danger);
     }
     .alerta-header {
       display: flex; align-items: flex-start;
@@ -132,9 +131,56 @@
     }
     .alerta-actions { display: flex; justify-content: flex-end; }
 
+    /* ---- Análisis ---- */
+    .analisis-cifras {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: .75rem; margin-bottom: 1.25rem;
+    }
+    .cifra-card {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: .5rem; padding: .75rem 1rem; text-align: center;
+    }
+    .cifra-val   { font-size: 1.75rem; font-weight: 700; line-height: 1; }
+    .cifra-label { font-size: .75rem; color: var(--muted); margin-top: .2rem; }
+
+    /* Tabla de detalle de alumnos */
+    .tabla-detalle { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    .tabla-detalle th {
+      text-align: left; padding: .5rem .75rem;
+      background: var(--bg); border-bottom: 2px solid var(--border);
+      font-weight: 600; white-space: nowrap;
+    }
+    .tabla-detalle td {
+      padding: .45rem .75rem; border-bottom: 1px solid var(--border);
+    }
+    .tabla-detalle tr:last-child td { border-bottom: none; }
+    .tabla-detalle tr:hover td { background: #f8fafc; }
+    .estado-riesgo      { color: var(--danger);  font-weight: 700; }
+    .estado-observacion { color: var(--warning); font-weight: 600; }
+    .estado-regular     { color: var(--success); }
+
+    /* Bloque de texto IA */
+    .analisis-texto {
+      background: #faf5ff; border: 1px solid #e9d5ff;
+      border-radius: .5rem; padding: 1rem 1.25rem;
+      font-size: .9rem; line-height: 1.75; white-space: pre-wrap;
+      color: var(--text); margin-top: 1rem;
+    }
+    .analisis-header {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem;
+    }
+    .analisis-label {
+      font-size: .8rem; font-weight: 600; color: #6b21a8;
+      display: inline-flex; align-items: center; gap: .3rem;
+    }
+    .analisis-meta { font-size: .75rem; color: var(--muted); }
+
     /* ---- Estado vacío y carga ---- */
     .loading-msg { color: var(--muted); font-size: .9rem; padding: 2rem; text-align: center; }
     .empty-msg   { color: var(--muted); font-size: .9rem; padding: 1.5rem; text-align: center; }
+    .error-msg   { color: var(--danger); font-size: .9rem; padding: 1.5rem; text-align: center; }
 
     /* ---- Pie ---- */
     footer {
@@ -142,17 +188,49 @@
       padding: 1.5rem 1rem 2rem;
     }
     footer a { color: var(--primary); text-decoration: none; }
+
+    /* ==============================================================
+       ESTILOS DE IMPRESIÓN (window.print)
+       Todo lo que no es el contenido del análisis se oculta.
+    ============================================================== */
+    @media print {
+      body { background: #fff; font-size: 11pt; }
+      header, footer, .toolbar, .btn, .no-print { display: none !important; }
+      main { max-width: 100%; padding: 0; }
+      section { border: none; padding: 0; margin-bottom: 1.5rem; box-shadow: none; }
+      .resumen-grid { grid-template-columns: repeat(3, 1fr); }
+      .analisis-cifras { grid-template-columns: repeat(4, 1fr); }
+      .tabla-detalle { font-size: 9pt; }
+      .analisis-texto { background: #fff; border: 1px solid #ccc; font-size: 10pt; }
+
+      /* Encabezado de impresión generado por CSS */
+      #print-header { display: block !important; }
+    }
+    #print-header {
+      display: none;
+      margin-bottom: 1.5rem;
+      border-bottom: 2px solid #1e293b;
+      padding-bottom: .75rem;
+    }
+    #print-header h1 { font-size: 16pt; }
+    #print-header .print-meta { font-size: 10pt; color: #64748b; margin-top: .25rem; }
   </style>
 </head>
 <body>
 
 <header>
   <div>
-    <h1>🚨 AsisteIA — Alertas de Ausentismo</h1>
-    <div class="sub">Mensajes generados automáticamente para apoderados</div>
+    <h1>🚨 AsisteIA — Alertas y Análisis</h1>
+    <div class="sub">Alertas de ausentismo y análisis con IA</div>
   </div>
   <span class="demo-badge">⚠ Datos ficticios — solo demo</span>
 </header>
+
+<!-- Encabezado solo visible al imprimir -->
+<div id="print-header">
+  <h1>AsisteIA — Análisis de Asistencia</h1>
+  <div class="print-meta" id="print-meta"></div>
+</div>
 
 <main>
 
@@ -161,12 +239,50 @@
     <div class="loading-msg">Cargando resumen…</div>
   </div>
 
-  <!-- Lista de alertas -->
+  <!-- ============================================================
+       SECCIÓN: Análisis con IA
+  ============================================================ -->
+  <section id="seccion-analisis">
+    <h2>🤖 Análisis con IA</h2>
+
+    <div class="toolbar no-print">
+      <label for="an-grado">Grado:</label>
+      <select id="an-grado">
+        <option value="">Todo el colegio</option>
+        <option value="3">3°</option>
+        <option value="4">4°</option>
+      </select>
+
+      <label for="an-seccion">Sección:</label>
+      <select id="an-seccion">
+        <option value="">Todas</option>
+        <option value="A">A</option>
+        <option value="B">B</option>
+      </select>
+
+      <label for="an-desde">Desde:</label>
+      <input type="date" id="an-desde" />
+
+      <label for="an-hasta">Hasta:</label>
+      <input type="date" id="an-hasta" />
+
+      <button class="btn btn-purple" id="btn-analizar">✦ Generar análisis</button>
+      <button class="btn btn-outline btn-sm no-print" id="btn-pdf"
+              style="display:none">🖨 Descargar PDF</button>
+    </div>
+
+    <div id="resultado-analisis">
+      <div class="empty-msg">Selecciona un filtro y haz clic en "Generar análisis".</div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       SECCIÓN: Alertas
+  ============================================================ -->
   <section>
     <h2>📋 Alertas generadas</h2>
 
-    <!-- Filtros -->
-    <div class="toolbar">
+    <div class="toolbar no-print">
       <label for="filtro-curso">Curso:</label>
       <select id="filtro-curso">
         <option value="">Todos</option>
@@ -177,7 +293,7 @@
 
       <button class="btn btn-primary btn-sm" id="btn-filtrar">Filtrar</button>
       <button class="btn btn-outline btn-sm" id="btn-limpiar">Limpiar</button>
-      <a href="index.html" class="btn btn-outline btn-sm">← Volver al panel</a>
+      <a href="index.html" class="btn btn-outline btn-sm no-print">← Volver al panel</a>
     </div>
 
     <div id="lista-alertas">
@@ -188,7 +304,7 @@
 </main>
 
 <footer>
-  AsisteIA · Desarrollado por Josue Cotera · Hackathon AWS 2026 ·
+  AsisteIA · Demo con datos ficticios ·
   <a href="index.html">Volver al panel</a>
 </footer>
 
@@ -199,12 +315,15 @@
 // ----------------------------------------------------------------
 cargarDatos();
 
+// ----------------------------------------------------------------
+// Alertas: filtros
+// ----------------------------------------------------------------
 document.getElementById('btn-filtrar').addEventListener('click', () => {
-  const curso = document.getElementById('filtro-curso').value;
-  const desde = document.getElementById('filtro-desde').value;
-  cargarDatos(curso, desde);
+  cargarDatos(
+    document.getElementById('filtro-curso').value,
+    document.getElementById('filtro-desde').value
+  );
 });
-
 document.getElementById('btn-limpiar').addEventListener('click', () => {
   document.getElementById('filtro-curso').value = '';
   document.getElementById('filtro-desde').value = '';
@@ -212,7 +331,7 @@ document.getElementById('btn-limpiar').addEventListener('click', () => {
 });
 
 // ----------------------------------------------------------------
-// Cargar alertas y resumen desde la API
+// Cargar alertas y resumen
 // ----------------------------------------------------------------
 async function cargarDatos(curso = '', desde = '') {
   document.getElementById('lista-alertas').innerHTML =
@@ -220,32 +339,29 @@ async function cargarDatos(curso = '', desde = '') {
   document.getElementById('resumen-cursos').innerHTML =
     '<div class="loading-msg">Cargando resumen…</div>';
 
-  const qs = new URLSearchParams();
+  const qs   = new URLSearchParams();
   if (curso) qs.set('curso', curso);
   if (desde) qs.set('desde', desde);
   const path = '/alertas' + (qs.toString() ? '?' + qs.toString() : '');
 
   const r = await apiFetch(path);
   if (!r.ok) {
-    const msg = `<div class="loading-msg" style="color:var(--danger)">
-      Error al cargar alertas: ${r.error}
-    </div>`;
-    document.getElementById('lista-alertas').innerHTML = msg;
-    document.getElementById('resumen-cursos').innerHTML = msg;
+    const msg = `<div class="error-msg">Error al cargar alertas: ${r.error}</div>`;
+    document.getElementById('lista-alertas').innerHTML   = msg;
+    document.getElementById('resumen-cursos').innerHTML  = msg;
     return;
   }
 
   const { alertas, resumen_por_curso } = r.data;
 
-  // Poblar selector de cursos (solo en la carga inicial sin filtros)
+  // Poblar selector de cursos en alertas y en análisis (solo carga inicial)
   if (!curso && !desde) {
     const sel = document.getElementById('filtro-curso');
-    const cursosActuales = new Set([...sel.options].map(o => o.value).filter(Boolean));
+    const actuales = new Set([...sel.options].map(o => o.value).filter(Boolean));
     (resumen_por_curso ?? []).forEach(c => {
-      if (!cursosActuales.has(c.curso)) {
+      if (!actuales.has(c.curso)) {
         const opt = document.createElement('option');
-        opt.value = c.curso;
-        opt.textContent = c.curso;
+        opt.value = c.curso; opt.textContent = c.curso;
         sel.appendChild(opt);
       }
     });
@@ -264,7 +380,6 @@ function renderResumen(resumen) {
       '<div class="loading-msg">Sin datos de resumen.</div>';
     return;
   }
-
   const grid = document.createElement('div');
   grid.className = 'resumen-grid';
   grid.style.marginBottom = '1.5rem';
@@ -272,31 +387,21 @@ function renderResumen(resumen) {
   for (const c of resumen) {
     const tasa  = c.tasa_asistencia_pct ?? 0;
     const clase = tasa >= 80 ? 'tasa-alta' : tasa >= 60 ? 'tasa-media' : 'tasa-baja';
-
-    const card = document.createElement('div');
+    const card  = document.createElement('div');
     card.className = 'resumen-card';
     card.innerHTML = `
       <div class="resumen-curso">📚 ${c.curso}</div>
-      <div class="resumen-row">
-        <span>Total alumnos</span>
-        <span class="val">${c.total_alumnos}</span>
-      </div>
-      <div class="resumen-row">
-        <span>Ausentes última jornada</span>
-        <span class="val">${c.ausentes_hoy}</span>
-      </div>
-      <div class="resumen-row">
-        <span>Con alerta activa</span>
-        <span class="val" style="color:var(--danger)">${c.con_alerta_activa}</span>
-      </div>
-      <div class="resumen-row">
-        <span>Tasa de asistencia</span>
-        <span class="val ${clase}">${tasa}%</span>
-      </div>
+      <div class="resumen-row"><span>Total alumnos</span>
+        <span class="val">${c.total_alumnos}</span></div>
+      <div class="resumen-row"><span>Ausentes última jornada</span>
+        <span class="val">${c.ausentes_hoy}</span></div>
+      <div class="resumen-row"><span>Con alerta activa</span>
+        <span class="val" style="color:var(--danger)">${c.con_alerta_activa}</span></div>
+      <div class="resumen-row"><span>Asistencia última jornada</span>
+        <span class="val ${clase}">${tasa}%</span></div>
     `;
     grid.appendChild(card);
   }
-
   document.getElementById('resumen-cursos').replaceChildren(grid);
 }
 
@@ -309,7 +414,6 @@ function renderAlertas(alertas) {
       '<div class="empty-msg">No hay alertas para los filtros seleccionados.</div>';
     return;
   }
-
   const lista = document.createElement('div');
   lista.className = 'alerta-lista';
 
@@ -317,14 +421,11 @@ function renderAlertas(alertas) {
     const esBedrock = a.origen === 'bedrock';
     const card = document.createElement('div');
     card.className = 'alerta-card';
-
     card.innerHTML = `
       <div class="alerta-header">
         <div>
           <div class="alerta-nombre">${a.nombre ?? a.alumno_id}</div>
-          <div class="alerta-meta">
-            ${a.fecha_alerta ?? ''}
-          </div>
+          <div class="alerta-meta">${a.fecha_alerta ?? ''}</div>
         </div>
         <div class="alerta-badges">
           <span class="badge badge-curso">${a.curso ?? ''}</span>
@@ -333,12 +434,11 @@ function renderAlertas(alertas) {
           </span>
           ${esBedrock
             ? '<span class="badge badge-bedrock">✦ Generado con IA (Amazon Bedrock)</span>'
-            : '<span class="badge badge-seed">Texto de ejemplo</span>'
-          }
+            : '<span class="badge badge-seed">Texto de ejemplo</span>'}
         </div>
       </div>
       <div class="alerta-mensaje">${a.mensaje ?? ''}</div>
-      <div class="alerta-actions">
+      <div class="alerta-actions no-print">
         <button class="btn btn-outline btn-sm btn-copiar"
                 data-mensaje="${encodeURIComponent(a.mensaje ?? '')}">
           📋 Copiar mensaje
@@ -347,10 +447,8 @@ function renderAlertas(alertas) {
     `;
     lista.appendChild(card);
   }
-
   document.getElementById('lista-alertas').replaceChildren(lista);
 
-  // Eventos de copia
   document.querySelectorAll('.btn-copiar').forEach(btn => {
     btn.addEventListener('click', async () => {
       const texto = decodeURIComponent(btn.dataset.mensaje);
@@ -363,6 +461,172 @@ function renderAlertas(alertas) {
     });
   });
 }
+
+// ----------------------------------------------------------------
+// Análisis con IA
+// ----------------------------------------------------------------
+document.getElementById('btn-analizar').addEventListener('click', generarAnalisis);
+
+// Precarga los campos Desde/Hasta con los últimos 10 días hábiles aproximados.
+// El backend los ajustará a las fechas reales con registros.
+// Si no hay datos previos, el backend ignora el intervalo y usa los últimos 10 días.
+(function precargarIntervalo() {
+  const hoy    = fechaHoyLima();
+  const hasta  = hoy;
+  // Retroceder ~14 días de calendario para cubrir ~10 días hábiles
+  const d      = new Date(hoy);
+  d.setDate(d.getDate() - 14);
+  const desde  = d.toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+  document.getElementById('an-hasta').value = hasta;
+  document.getElementById('an-desde').value = desde;
+  document.getElementById('an-hasta').max   = hoy;
+  document.getElementById('an-desde').max   = hoy;
+})();
+
+async function generarAnalisis() {
+  const grado   = document.getElementById('an-grado').value;
+  const seccion = document.getElementById('an-seccion').value;
+  const desde   = document.getElementById('an-desde').value;
+  const hasta   = document.getElementById('an-hasta').value;
+
+  // Validación básica en el frontend antes de llamar al backend
+  const hoy = fechaHoyLima();
+  if (desde && hasta) {
+    if (desde > hasta) {
+      toast('"Desde" no puede ser posterior a "Hasta".', 'error', 5000);
+      return;
+    }
+    if (hasta > hoy) {
+      toast('"Hasta" no puede ser una fecha futura.', 'error', 5000);
+      return;
+    }
+  }
+
+  const contenedor = document.getElementById('resultado-analisis');
+  contenedor.innerHTML = '<div class="loading-msg"><span class="spinner"></span> Generando análisis con IA…</div>';
+  document.getElementById('btn-pdf').style.display = 'none';
+
+  const body = {};
+  if (grado)   body.grado   = grado;
+  if (seccion) body.seccion = seccion;
+  if (desde && hasta) { body.desde = desde; body.hasta = hasta; }
+
+  const btn = document.getElementById('btn-analizar');
+  const restaurar = btnCargando(btn, 'Analizando…');
+  const r = await apiFetch('/analisis', { method: 'POST', body: JSON.stringify(body) });
+  restaurar();
+
+  if (!r.ok) {
+    // Mostrar el mensaje claro que devuelve el backend para errores de validación
+    const msg = r.raw?.mensaje ?? r.error;
+    contenedor.innerHTML = `<div class="error-msg">⚠ ${msg}</div>`;
+    return;
+  }
+
+  renderAnalisis(r.data);
+  document.getElementById('btn-pdf').style.display = '';
+}
+
+function renderAnalisis(d) {
+  const contenedor = document.getElementById('resultado-analisis');
+  const c = d.cifras_globales ?? {};
+  const periodo = d.periodo;
+  const filtro  = d.filtro ?? {};
+
+  // Texto del filtro para mostrar
+  let alcance = 'Todo el colegio';
+  if (filtro.grado && filtro.seccion) alcance = `Grado ${filtro.grado}°, Sección ${filtro.seccion}`;
+  else if (filtro.grado)              alcance = `Grado ${filtro.grado}°`;
+
+  // Actualizar encabezado de impresión (visible solo al imprimir)
+  document.getElementById('print-meta').textContent =
+    `${alcance} · Periodo: ${periodo?.desde ?? ''} al ${periodo?.hasta ?? ''} ` +
+    `(${periodo?.dias ?? 0} días con registros) · Generado: ${d.generado_en ?? ''}`;
+
+  // Tarjetas de cifras globales — usa asistencia_periodo_pct
+  const tasa      = c.asistencia_periodo_pct ?? 0;
+  const tasaClase = tasa >= 80 ? 'tasa-alta' : tasa >= 60 ? 'tasa-media' : 'tasa-baja';
+
+  // Tabla de detalle por alumno
+  const filas = (d.detalle_alumnos ?? []).map(a => {
+    const estadoClase =
+      a.estado === 'En riesgo'      ? 'estado-riesgo'      :
+      a.estado === 'En observación' ? 'estado-observacion' : 'estado-regular';
+    return `
+      <tr>
+        <td>${a.nombre ?? a.alumno_id}</td>
+        <td>${a.curso ?? ''}</td>
+        <td style="text-align:center">${a.asistencias}</td>
+        <td style="text-align:center">${a.faltas}</td>
+        <td style="text-align:center">${a.tardanzas}</td>
+        <td style="text-align:center">${a.ausencias_consecutivas}</td>
+        <td class="${estadoClase}">${a.estado}</td>
+      </tr>`;
+  }).join('');
+
+  const reutilizado = d.reutilizado
+    ? '<span style="font-size:.75rem;color:var(--muted);margin-left:.5rem">(sin cambios en datos, reutilizado)</span>'
+    : '';
+
+  contenedor.innerHTML = `
+    <!-- Cifras globales -->
+    <div class="analisis-cifras">
+      <div class="cifra-card">
+        <div class="cifra-val">${c.total_alumnos ?? '—'}</div>
+        <div class="cifra-label">Alumnos</div>
+      </div>
+      <div class="cifra-card">
+        <div class="cifra-val ${tasaClase}">${tasa}%</div>
+        <div class="cifra-label">Asistencia del periodo</div>
+      </div>
+      <div class="cifra-card">
+        <div class="cifra-val" style="color:var(--danger)">${c.total_faltas ?? 0}</div>
+        <div class="cifra-label">Total faltas</div>
+      </div>
+      <div class="cifra-card">
+        <div class="cifra-val" style="color:var(--warning)">${c.total_tardanzas ?? 0}</div>
+        <div class="cifra-label">Tardanzas</div>
+      </div>
+      <div class="cifra-card" style="grid-column:span 2">
+        <div class="cifra-val" style="font-size:1.1rem">${c.dia_mas_faltas ?? '—'}</div>
+        <div class="cifra-label">Día con más faltas (${c.faltas_ese_dia ?? 0})</div>
+      </div>
+    </div>
+
+    <!-- Periodo y alcance -->
+    <p style="font-size:.8rem;color:var(--muted);margin-bottom:1rem">
+      <strong>${alcance}</strong> ·
+      Periodo: ${periodo?.desde ?? ''} al ${periodo?.hasta ?? ''} (${periodo?.dias ?? 0} días con registros)
+    </p>
+
+    <!-- Tabla de alumnos -->
+    <div style="overflow-x:auto;margin-bottom:1rem">
+      <table class="tabla-detalle">
+        <thead>
+          <tr>
+            <th>Nombre</th><th>Curso</th><th>Asist.</th>
+            <th>Faltas</th><th>Tard.</th><th>Consec.</th><th>Estado</th>
+          </tr>
+        </thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+
+    <!-- Análisis generado por Bedrock -->
+    <div class="analisis-header">
+      <span class="analisis-label">✦ Generado con IA (Amazon Bedrock)${reutilizado}</span>
+      <span class="analisis-meta">Generado: ${d.generado_en ?? ''}</span>
+    </div>
+    <div class="analisis-texto">${d.analisis_ia ?? ''}</div>
+  `;
+}
+
+// ----------------------------------------------------------------
+// Descargar PDF con window.print
+// ----------------------------------------------------------------
+document.getElementById('btn-pdf').addEventListener('click', () => {
+  window.print();
+});
 </script>
 
 </body>

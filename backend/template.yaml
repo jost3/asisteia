@@ -33,6 +33,7 @@ Globals:
         BEDROCK_MODEL_ID: "global.anthropic.claude-haiku-4-5-20251001-v1:0"
         AUSENCIAS_UMBRAL: "3"
         TZ: "America/Lima"    # zona horaria para datetime.now() en el código Python
+        ANALISIS_TABLE: !Ref AnalisisTable
 
 # ------------------------------------------------------------
 # Resources: todos los recursos AWS que SAM va a crear.
@@ -178,8 +179,50 @@ Resources:
             Method: POST
 
   # ----------------------------------------------------------
-  # Función Lambda: GET /alertas
+  # Función Lambda: POST /analisis
   # ----------------------------------------------------------
+  # Calcula cifras de asistencia de los últimos 10 días hábiles
+  # para todo el colegio, un grado o una sección, y llama a Bedrock
+  # para generar un análisis en texto. Si las cifras no cambiaron
+  # desde la última vez, reutiliza el análisis guardado en DynamoDB
+  # sin volver a llamar a Bedrock.
+  #
+  # Timeout 29 s por la misma razón que cerrar-asistencia:
+  # Bedrock puede tardar varios segundos y API Gateway HTTP
+  # tiene límite duro de 30 s.
+  # ----------------------------------------------------------
+  AnalisisFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: asisteia-analisis
+      CodeUri: analisis/
+      Handler: app.lambda_handler
+      Description: "Genera análisis de asistencia con Bedrock; usa caché por huella de cifras."
+      Timeout: 29
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AlumnosTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref AsistenciasTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AnalisisTable
+        - Statement:
+            Effect: Allow
+            Action:
+              - bedrock:InvokeModel
+            Resource:
+              - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0"
+              - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
+              - !Sub "arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
+      Events:
+        PostAnalisis:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AsisteIAApi
+            Path: /analisis
+            Method: POST
+
+
   # Devuelve las alertas generadas y un resumen de ausentismo
   # por curso. Acepta filtros por query string: ?curso=3°A&desde=2025-07-01
   # ----------------------------------------------------------
@@ -266,6 +309,26 @@ Resources:
           KeyType: HASH
         - AttributeName: fecha_alerta
           KeyType: RANGE
+  # Tabla Analisis
+  # PK: filtro_key (String) — "todo", "grado:3", "grado:3:seccion:A"
+  # SK: huella     (String) — SHA-256 de las cifras calculadas
+  # La combinación (filtro_key, huella) identifica un análisis único.
+  # Si las cifras no cambian, el mismo ítem se reutiliza sin llamar a Bedrock.
+  AnalisisTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Analisis
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: filtro_key
+          AttributeType: S
+        - AttributeName: huella
+          AttributeType: S
+      KeySchema:
+        - AttributeName: filtro_key
+          KeyType: HASH
+        - AttributeName: huella
+          KeyType: RANGE
 
 # ------------------------------------------------------------
 # Outputs: valores que SAM imprime al terminar el despliegue.
@@ -291,3 +354,7 @@ Outputs:
   AlertasFunctionArn:
     Description: "ARN de la función Lambda de alertas."
     Value: !GetAtt AlertasFunction.Arn
+
+  AnalisisFunctionArn:
+    Description: "ARN de la función Lambda de análisis."
+    Value: !GetAtt AnalisisFunction.Arn

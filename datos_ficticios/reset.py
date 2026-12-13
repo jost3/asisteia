@@ -17,6 +17,8 @@ from seed import (
     hoy_lima, cargar,
 )
 
+TABLA_ANALISIS = "Analisis"
+
 # ------------------------------------------------------------------
 # Vaciar tabla completa
 # Scan + batch delete: la forma estándar cuando no hay índice global
@@ -69,13 +71,16 @@ def main() -> None:
 
     t_asistencias = dynamodb.Table(TABLA_ASISTENCIAS)
     t_alertas     = dynamodb.Table(TABLA_ALERTAS)
+    t_analisis    = dynamodb.Table(TABLA_ANALISIS)
 
     # 1. Vaciar tablas
     print("Vaciando tablas…")
     n_a = vaciar_tabla(t_asistencias, pk="alumno_id", sk="fecha")
     print(f"  ✓ Asistencias: {n_a} registros eliminados.")
     n_b = vaciar_tabla(t_alertas, pk="alumno_id", sk="fecha_alerta")
-    print(f"  ✓ Alertas: {n_b} registros eliminados.\n")
+    print(f"  ✓ Alertas: {n_b} registros eliminados.")
+    n_c = vaciar_tabla(t_analisis, pk="filtro_key", sk="huella")
+    print(f"  ✓ Analisis: {n_c} registros eliminados.\n")
 
     # 2. Recargar datos ficticios
     hoy          = hoy_lima()

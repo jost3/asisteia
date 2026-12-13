@@ -16,6 +16,7 @@ Demo pública con AWS Lambda, API Gateway (HTTP API), DynamoDB, Amazon Bedrock y
         ├── GET  /alumnos
         ├── POST /asistencia
         ├── POST /cerrar-asistencia
+        ├── POST /analisis
         └── GET  /alertas
                 │
                 ▼
@@ -232,6 +233,7 @@ Configuradas en `template.yaml`. Puedes cambiarlas sin tocar el código Python:
 | `BEDROCK_MODEL_ID` | `global.anthropic.claude-haiku-4-5-20251001-v1:0` |
 | `AUSENCIAS_UMBRAL` | `3` |
 | `TZ` | `America/Lima` |
+| `ANALISIS_TABLE` | `Analisis` |
 
 ---
 
@@ -251,6 +253,8 @@ asistente_ia/
 │   │   └── app.py
 │   ├── cerrar_asistencia/
 │   │   └── app.py
+│   ├── analisis/
+│   │   └── app.py
 │   └── alertas/
 │       └── app.py
 ├── datos_ficticios/
@@ -263,6 +267,20 @@ asistente_ia/
 ## Mejoras futuras
 
 Funcionalidades no implementadas en la demo pero recomendadas para un entorno real:
+
+**Soporte de niveles educativos (inicial, primaria, secundaria)**
+El sistema actual trata todos los cursos de forma uniforme. En un colegio real, los cursos
+pertenecen a niveles distintos con reglas propias: umbrales de asistencia diferentes, ciclos
+de alerta independientes y coordinadores distintos por nivel. Una implementación recomendada:
+
+- Agregar un campo `nivel` al ítem de cada alumno en DynamoDB
+  (`"inicial"`, `"primaria"`, `"secundaria"`).
+- Parametrizar `AUSENCIAS_UMBRAL` por nivel mediante una tabla de configuración en DynamoDB
+  o variables de entorno adicionales (`UMBRAL_PRIMARIA`, `UMBRAL_SECUNDARIA`, etc.).
+- Extender el filtro de `POST /analisis` para aceptar `{"nivel": "primaria"}`, además de
+  grado y sección, de modo que los coordinadores puedan ver el análisis de su nivel
+  sin mezclar datos con otros.
+- Mostrar el nivel en el frontend como un tercer nivel de agrupación en el resumen por curso.
 
 **Edición de asistencias por personal autorizado**
 El sistema actual solo permite registrar presencia el día de hoy. En un colegio real puede

@@ -1,0 +1,2 @@
+# tzdata: necesario en Lambda (Amazon Linux) para que zoneinfo resuelva America/Lima.
+tzdata
