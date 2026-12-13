@@ -196,13 +196,13 @@
 </main>
 
 <footer>
-  AsisteIA · Demo con datos ficticios ·
+  AsisteIA · Desarrollador por Josue Cotera ·
   <a href="asistencias.html">Consulta</a> ·
   <a href="alertas.html">Alertas y análisis</a>
 </footer>
 
-<!-- CDN: QRCode.js para generar QR en el navegador -->
-<script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+<!-- CDN: qrcodejs para generar QR en el navegador -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <!-- CDN: html5-qrcode para escanear con la cámara -->
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <!-- Lógica compartida -->
@@ -310,12 +310,16 @@ function renderAlumnos() {
     card.addEventListener('click', () => registrarPresencia(alumno.alumno_id, alumno.nombre));
     grid.appendChild(card);
 
-    QRCode.toCanvas(document.createElement('canvas'), alumno.alumno_id, {
-      width: 90, margin: 1,
-      color: { dark: '#1e293b', light: '#ffffff' },
-    }, (err, canvas) => {
-      const wrap = document.getElementById(`qr-${alumno.alumno_id}`);
-      if (!err && wrap) wrap.appendChild(canvas);
+    // qrcodejs API: new QRCode(elementoDOM, opciones)
+    // El elemento debe estar en el DOM antes de llamar al constructor,
+    // por eso se agrega la tarjeta al grid primero y luego se genera el QR.
+    new QRCode(qrWrap, {
+      text:          alumno.alumno_id,   // solo el ID; el escáner lo lee y llama a registrarPresencia
+      width:         90,
+      height:        90,
+      colorDark:     '#1e293b',
+      colorLight:    '#ffffff',
+      correctLevel:  QRCode.CorrectLevel.M,
     });
   }
 
