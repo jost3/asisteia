@@ -32,7 +32,7 @@ Instala estas herramientas antes de continuar.
 | Herramienta | Versión mínima | Para qué se usa |
 |---|---|---|
 | [Python](https://www.python.org/downloads/) | 3.12 | código de las funciones Lambda |
-| [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2.html) | 2.x | autenticarte con tu cuenta AWS desde la terminal |
+| [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2.html) | **2.32** | autenticarse con `aws login` sin access keys |
 | [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html) | 1.100+ | construir y desplegar el backend |
 
 ---
@@ -62,28 +62,44 @@ Guarda ese archivo en un lugar seguro. No lo subas a GitHub.
 
 ## Configuración inicial de AWS CLI
 
-Con las credenciales del usuario IAM que acabas de crear, ejecuta:
+A partir de la versión 2.32, AWS CLI incluye el comando `aws login`, que abre el navegador
+y obtiene credenciales temporales sin necesidad de access keys permanentes.
+
+Elige un nombre de perfil local — puede ser cualquier palabra, por ejemplo `mi-perfil` o
+`asisteia`. Ese nombre es solo local a tu máquina; no tiene que coincidir con ningún nombre
+en AWS. Úsalo de forma consistente en todos los comandos de esta sección.
 
 ```bash
-aws configure
+aws login --profile TU_PERFIL
 ```
 
-Ingresa los valores cuando te los pida:
+El navegador abre la consola de AWS. Inicia sesión con tu usuario IAM (no con el root).
+Al terminar, la CLI guarda credenciales temporales que se renuevan automáticamente.
 
-```
-AWS Access Key ID:     (el de tu archivo .csv)
-AWS Secret Access Key: (el de tu archivo .csv)
-Default region name:   us-east-2
-Default output format: json
-```
-
-Verifica que funcione con:
+Indica la región por defecto para ese perfil:
 
 ```bash
-aws sts get-caller-identity
+aws configure set region us-east-2 --profile TU_PERFIL
 ```
 
-Debes ver el `UserId` y el `Account` de tu usuario IAM, no del root.
+Verifica que funcione:
+
+```bash
+aws sts get-caller-identity --profile TU_PERFIL
+```
+
+Debes ver el `UserId` y el `Account` de tu usuario IAM.
+
+### Instalar botocore[crt]
+
+Los scripts de Python (`seed.py`, `reset.py`) usan boto3 con el perfil configurado por
+`aws login`. Para que boto3 pueda leer esa sesión necesita el componente CRT:
+
+```bash
+pip install "botocore[crt]"
+```
+
+Instálalo en el mismo entorno Python donde correrás los scripts.
 
 ---
 
@@ -110,7 +126,7 @@ Desde la carpeta `backend/`:
 
 ```bash
 cd backend
-sam build
+sam build --profile TU_PERFIL
 ```
 
 SAM lee `template.yaml`, descarga las dependencias de cada función Lambda y empaqueta todo.
@@ -119,7 +135,7 @@ Genera una carpeta `.aws-sam/` automáticamente — no la edites ni la subas a G
 ### 2. Desplegar por primera vez
 
 ```bash
-sam deploy --guided
+sam deploy --guided --profile TU_PERFIL
 ```
 
 SAM te hará varias preguntas. Usa estos valores:
@@ -150,7 +166,7 @@ https://xxxxxxxxxx.execute-api.us-east-2.amazonaws.com
 ### 3. Despliegues siguientes
 
 ```bash
-sam deploy
+sam deploy --profile TU_PERFIL
 ```
 
 SAM usa la configuración guardada en `samconfig.toml` (se crea automáticamente tras el primer deploy).
@@ -159,11 +175,21 @@ SAM usa la configuración guardada en `samconfig.toml` (se crea automáticamente
 
 ## Cargar datos ficticios
 
-Con el backend desplegado, carga los datos de demo:
+Con el backend desplegado, carga los datos de demo.
+
+Antes de ejecutar los scripts, abre `datos_ficticios/seed.py` y cambia el valor de la
+constante `PROFILE` por el nombre del perfil que usaste en `aws login`:
+
+```python
+PROFILE = "TU_PERFIL"   # línea cerca del inicio de seed.py
+```
+
+`reset.py` importa `PROFILE` directamente desde `seed.py`, así que con cambiar ese
+archivo es suficiente para ambos scripts.
 
 ```bash
 cd datos_ficticios
-pip install boto3
+pip install boto3 "botocore[crt]"
 python seed.py
 ```
 
@@ -305,7 +331,7 @@ Cuando ya no necesites la demo, borra todo para evitar costos:
 
 ```bash
 cd backend
-sam delete
+sam delete --profile TU_PERFIL
 ```
 
 SAM elimina el stack completo: Lambdas, API Gateway, tablas DynamoDB y roles IAM.
