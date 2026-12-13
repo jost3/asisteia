@@ -3,7 +3,7 @@
 **Reto:** Impacto Social  
 **Demo pública:** [https://asisteia.amplify.app/]
 
-AsisteIA digitaliza el control de asistencia en colegios: el profesor escanea el QR de cada alumno, el sistema registra presencias y tardanzas, y al cerrar la jornada genera automáticamente alertas y análisis con IA para los alumnos en riesgo.
+AsisteIA digitaliza el control de asistencia en colegios: el encargado escanea el QR de cada alumno, el sistema registra presencias y tardanzas, y al cerrar la jornada genera alertas con IA. Además, permite pedir un análisis con IA por grado, sección y fechas.
 
 > ⚠ Todos los datos mostrados en la demo son ficticios.
 
@@ -53,7 +53,7 @@ Throttling: 10 req/s, burst 20. Timeout general: 10 s. `cerrar-asistencia` y `an
 | `Alertas` | `alumno_id` | `fecha_alerta` | mensaje, origen, ausencias_seguidas |
 | `Analisis` | `filtro_key` | `huella` | análisis generado, fecha |
 
-### Cómo usamos cada servicio de AWS
+### Cómo uso cada servicio de AWS
 
 | Servicio | Uso en AsisteIA |
 |----------|----------------|
@@ -66,15 +66,9 @@ Throttling: 10 req/s, burst 20. Timeout general: 10 s. `cerrar-asistencia` y `an
 
 ---
 
-## Cómo usamos Kiro
+## Desarrollo con Kiro
 
-Construimos AsisteIA con **Kiro IDE** siguiendo un flujo iterativo de especificación antes de código:
-
-1. **Especificación primero** — describimos en lenguaje natural cada endpoint, tabla, flujo de datos y restricción de negocio (sin duplicados, solo fecha de hoy, tardanzas). Kiro generó y refinó la especificación con nosotros hasta aprobarla.
-
-2. **Construcción por partes** — cada componente se construyó y desplegó por separado antes de continuar con el siguiente: primero `template.yaml`, luego cada Lambda, luego el frontend. Kiro ejecutó `sam build` después de cada pieza para verificar que el proyecto compilaba antes de seguir.
-
-3. **Revisiones incrementales** — corregimos detalles (ARN de Bedrock, zona horaria Lima, encoder Decimal, validaciones de fecha) sin reescribir el resto. Kiro localizó el cambio mínimo necesario en cada caso.
+Construí AsisteIA con Kiro IDE: primero definí la especificación y luego generé, probé y corregí cada componente por partes.
 
 ---
 
@@ -341,3 +335,7 @@ sam delete --profile TU_PERFIL
 
 Elimina el stack completo: Lambdas, API Gateway, tablas DynamoDB y roles IAM.
 Para el frontend, en la consola de Amplify elige **Actions → Delete app**.
+
+## Autor
+
+Desarrollado por **Josué Cotera** ([@jost3](https://github.com/jost3)).
