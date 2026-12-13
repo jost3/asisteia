@@ -1,0 +1,1 @@
+# boto3 viene preinstalado en Lambda. Sin dependencias adicionales.

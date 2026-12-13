@@ -223,6 +223,28 @@ Resources:
             Method: POST
 
 
+  # Devuelve registros individuales de asistencia con filtros opcionales.
+  # ----------------------------------------------------------
+  AsistenciasFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: asisteia-asistencias
+      CodeUri: asistencias/
+      Handler: app.lambda_handler
+      Description: "Consulta registros de asistencia individuales con filtros opcionales."
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AlumnosTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref AsistenciasTable
+      Events:
+        GetAsistencias:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AsisteIAApi
+            Path: /asistencias
+            Method: GET
+
   # Devuelve las alertas generadas y un resumen de ausentismo
   # por curso. Acepta filtros por query string: ?curso=3°A&desde=2025-07-01
   # ----------------------------------------------------------
@@ -354,6 +376,10 @@ Outputs:
   AlertasFunctionArn:
     Description: "ARN de la función Lambda de alertas."
     Value: !GetAtt AlertasFunction.Arn
+
+  AsistenciasFunctionArn:
+    Description: "ARN de la función Lambda de consulta de asistencias."
+    Value: !GetAtt AsistenciasFunction.Arn
 
   AnalisisFunctionArn:
     Description: "ARN de la función Lambda de análisis."
